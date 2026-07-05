@@ -112,6 +112,10 @@ private:
   size_t count_ = 0;
 };
 
+// Defined in apps/_config.h (included by OC_apps.cpp); declared here so the
+// slot scanner can register slot-loaded full-screen apps.
+extern AppRegistry app_container;
+
 } // OC
 
 #endif // OC_APP_SWITCHER_H_

@@ -5,7 +5,7 @@
 #include "FS.h"
 #include "HSUtils.h"
 #include "HemisphereAudioApplet.h"
-#include "AppletRegistry.h"
+#include "RegistryDecls.h"
 #include "dsputils_arm.h"
 #include "Audio/AudioMixer.h"
 #include "Audio/AudioPassthrough.h"
@@ -58,13 +58,10 @@ const size_t NUM_SLOTS = 5;
 Factory<AudioEffectReverbSchroeder, 8> HemisphereAudioApplet::bung_factory;
 Factory<AudioEffectFreeverb, 8> HemisphereAudioApplet::verb_factory;
 
-// Capacity for built-in plus future slot-loaded audio applets.
-static constexpr size_t AUDIO_MAX_APPLET_COUNT = 64;
-
-// Instance dimension covers the larger (mono) case: 2 lanes (L/R) per slot.
-// The stereo registry shares the type for simplicity; it just uses fewer.
-using AudioAppletRegistry =
-  RuntimeRegistry<HemisphereAudioApplet, AUDIO_MAX_APPLET_COUNT, NUM_SLOTS * 2>;
+// Registry types/capacities are declared in RegistryDecls.h (shared with
+// the slot scanner). Keep the lane count in sync with NUM_SLOTS.
+static_assert(AUDIO_INSTANCE_LANES == NUM_SLOTS * 2,
+              "AUDIO_INSTANCE_LANES must be 2 lanes per audio slot");
 
 AudioAppletRegistry mono_applets;
 AudioAppletRegistry stereo_applets;

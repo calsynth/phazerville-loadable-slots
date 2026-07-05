@@ -43,6 +43,9 @@
 #include "src/drivers/display.h"
 #include "quad_capture.h" // 4-up Quadrants screen capture ('Q' command)
 #include "quad_capture_midi.h" // same capture over USB-MIDI SysEx (for iPad/iOS)
+#ifdef ARDUINO_TEENSY41
+#include "slots/pz_loader.h" // loadable-slots USB loader ("PhZ!" escape)
+#endif
 #include "src/drivers/ADC/OC_util_ADC.h"
 #include "util/util_debugpins.h"
 #include "VBiasManager.h"
@@ -493,14 +496,36 @@ void FASTRUN loop() {
     MTP.loop();
 #endif
 
+#ifdef ARDUINO_TEENSY41
+    // Loadable-slots loader: while active it owns the serial stream and the
+    // capture byte-commands below are suspended.
+    PZ::LoaderPoll();
+#endif
+
     static size_t cap_idx = 0;
     static elapsedMicros cap_send_time = 0;
     // check for request from PC to capture the screen
-    if (Serial && Serial.available() > 0) {
+    if (
+#ifdef ARDUINO_TEENSY41
+        !PZ::LoaderActive() &&
+#endif
+        Serial && Serial.available() > 0) {
       bool capreq = false;
       do {
         int cmd = Serial.read();
         switch (cmd) {
+#ifdef ARDUINO_TEENSY41
+          case 'P':
+            // Possible loader escape "PhZ!"; if it completes, hand the
+            // stream to the loader. Otherwise treat like any other byte
+            // (i.e. a capture trigger, matching stock behavior).
+            if (PZ::LoaderEscape()) {
+              capreq = false;
+            } else {
+              capreq = true;
+            }
+            break;
+#endif
 #ifdef PRINT_DEBUG
           case 'z':
             Serial.println("-=[ PEW PEW NERDS! ]=-");
@@ -632,7 +657,14 @@ void FASTRUN loop() {
             capreq = true;
             break;
         }
-      } while (Serial.available() > 0);
+      } while (Serial.available() > 0
+#ifdef ARDUINO_TEENSY41
+               && !PZ::LoaderActive() // stop eating the loader's first frame
+#endif
+              );
+#ifdef ARDUINO_TEENSY41
+      if (PZ::LoaderActive()) capreq = false;
+#endif
       if (capreq) {
         display::frame_buffer.capture_request();
         cap_idx = 0;

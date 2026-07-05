@@ -139,13 +139,8 @@ using namespace HS;
 #undef applet_name
 #undef applet_icon
 
-#include "AppletRegistry.h"
+#include "RegistryDecls.h"
 
-// Capacity for built-in plus future slot-loaded applets. The hidden_applets
-// filter mask below is 128 bits, so keep this <= 128.
-static constexpr size_t HEM_MAX_APPLET_COUNT = 128;
-
-using HemAppletRegistry = RuntimeRegistry<HemisphereApplet, HEM_MAX_APPLET_COUNT, HS::APPLET_SLOTS>;
 HemAppletRegistry applet_registry;
 
 static const AppletDescriptor<HemisphereApplet> builtin_applets[] = {

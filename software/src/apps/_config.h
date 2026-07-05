@@ -215,7 +215,7 @@ static AppBase *const builtin_apps[] = {
   &builtin_app_backup,
 };
 
-static AppRegistry app_container;
+/*extern*/ AppRegistry app_container;
 static const bool builtin_apps_registered __attribute__((unused)) =
   app_container.RegisterAll(builtin_apps,
                             sizeof(builtin_apps) / sizeof(builtin_apps[0]));

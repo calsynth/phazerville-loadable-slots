@@ -55,6 +55,10 @@
 // actual apps are included and instantiated here
 #include "apps/_config.h"
 
+#ifdef ARDUINO_TEENSY41
+#include "slots/pz_slot_scan.h"
+#endif
+
 namespace OC {
 
 // NOTE These are slightly wasteful, in that the PageStorage implementation and
@@ -347,6 +351,13 @@ FLASHMEM
 void AppSwitcher::Init(bool reset_settings) {
 
   APPS_SERIAL_PRINTLN("Init");
+
+#ifdef ARDUINO_TEENSY41
+  // Loadable slots: register any valid flash-slot applets/apps before the
+  // registries are consulted (applet count, preset restore, app lookup).
+  PZ::ScanSlots();
+#endif
+
   app_container.for_each([](AppBase *app) {
     APPS_SERIAL_PRINTLN("> %s", app->name());
     app->InitDefaults();
