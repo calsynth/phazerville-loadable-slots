@@ -21,7 +21,7 @@
 /* Step 1: Add your name to the copyright notice at the top.
  * Step 2: Replace all "MyApplet" with a unique class name:
  *         :%s/MyApplet/YourAppletName/g
- * Step 3: Add #include and DeclareApplet<> lines to "_config.h"
+ * Step 3: Add #include and DECLARE_APPLET(...) lines to "_config.h"
  */
 
 // Your code editor and LSP might appreciate this include, but it's not necessary here:

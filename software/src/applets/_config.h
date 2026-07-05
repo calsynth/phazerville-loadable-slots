@@ -141,136 +141,151 @@ using namespace HS;
 
 #include "AppletRegistry.h"
 
-constexpr Registry reg = Registry<HemisphereApplet, HS::APPLET_SLOTS
-    , DeclareApplet<ADSREG, 8, CAT_MODULATOR>
-    , DeclareApplet<ADEG, 34, CAT_MODULATOR>
-    , DeclareApplet<MiniASR, 47, CAT_MODULATOR | CAT_QUANTIZER>
-    , DeclareApplet<AttenuateOffset, 56, CAT_UTILITY>
+// Capacity for built-in plus future slot-loaded applets. The hidden_applets
+// filter mask below is 128 bits, so keep this <= 128.
+static constexpr size_t HEM_MAX_APPLET_COUNT = 128;
+
+using HemAppletRegistry = RuntimeRegistry<HemisphereApplet, HEM_MAX_APPLET_COUNT, HS::APPLET_SLOTS>;
+HemAppletRegistry applet_registry;
+
+static const AppletDescriptor<HemisphereApplet> builtin_applets[] = {
+
+    DECLARE_APPLET(ADSREG, 8, CAT_MODULATOR),
+    DECLARE_APPLET(ADEG, 34, CAT_MODULATOR),
+    DECLARE_APPLET(MiniASR, 47, CAT_MODULATOR | CAT_QUANTIZER),
+    DECLARE_APPLET(AttenuateOffset, 56, CAT_UTILITY),
 #ifdef PEWPEWPEW
-    , DeclareApplet<Binary, 41, CAT_LOGIC | CAT_MODULATOR>
+    DECLARE_APPLET(Binary, 41, CAT_LOGIC | CAT_MODULATOR),
 #endif
-    , DeclareApplet<BitBeat, 79, CAT_MODULATOR>
-    , DeclareApplet<BootsNCat, 55, CAT_OTHER>
-    , DeclareApplet<Brancher, 4, CAT_UTILITY | CAT_CLOCKING>
-    , DeclareApplet<BugCrack, 51, CAT_OTHER>
-    , DeclareApplet<Burst, 31, CAT_CLOCKING>
-    , DeclareApplet<Button, 65, CAT_UTILITY>
-    , DeclareApplet<Calculate, 12, CAT_UTILITY>
-    , DeclareApplet<Calibr8, 88, CAT_UTILITY>
-    , DeclareApplet<Carpeggio, 32, CAT_SEQUENCER | CAT_QUANTIZER>
+    DECLARE_APPLET(BitBeat, 79, CAT_MODULATOR),
+    DECLARE_APPLET(BootsNCat, 55, CAT_OTHER),
+    DECLARE_APPLET(Brancher, 4, CAT_UTILITY | CAT_CLOCKING),
+    DECLARE_APPLET(BugCrack, 51, CAT_OTHER),
+    DECLARE_APPLET(Burst, 31, CAT_CLOCKING),
+    DECLARE_APPLET(Button, 65, CAT_UTILITY),
+    DECLARE_APPLET(Calculate, 12, CAT_UTILITY),
+    DECLARE_APPLET(Calibr8, 88, CAT_UTILITY),
+    DECLARE_APPLET(Carpeggio, 32, CAT_SEQUENCER | CAT_QUANTIZER),
 #ifdef PEWPEWPEW
-    , DeclareApplet<Chordinator, 64, CAT_QUANTIZER>
+    DECLARE_APPLET(Chordinator, 64, CAT_QUANTIZER),
 #endif
-    , DeclareApplet<ClockDivider, 6, CAT_CLOCKING>
-    , DeclareApplet<ClkToGate, 78, CAT_CLOCKING>
-    , DeclareApplet<ClockSkip, 28, CAT_CLOCKING>
-    , DeclareApplet<Combin8, 82, CAT_UTILITY>
-    , DeclareApplet<Compare, 30, CAT_UTILITY>
-    , DeclareApplet<Cumulus, 5, CAT_LOGIC>
-    , DeclareApplet<CVRecV2, 24, CAT_SEQUENCER>
-    , DeclareApplet<CVSeq, 92, CAT_SEQUENCER>
-    , DeclareApplet<DivSeq, 68, CAT_SEQUENCER | CAT_CLOCKING>
-    , DeclareApplet<DivSeq10, 80, CAT_SEQUENCER | CAT_CLOCKING>
-    , DeclareApplet<DrLoFi, 16, CAT_OTHER>
-    , DeclareApplet<DrumMap, 57, CAT_SEQUENCER>
-    , DeclareApplet<DualQuant, 9, CAT_QUANTIZER>
+    DECLARE_APPLET(ClockDivider, 6, CAT_CLOCKING),
+    DECLARE_APPLET(ClkToGate, 78, CAT_CLOCKING),
+    DECLARE_APPLET(ClockSkip, 28, CAT_CLOCKING),
+    DECLARE_APPLET(Combin8, 82, CAT_UTILITY),
+    DECLARE_APPLET(Compare, 30, CAT_UTILITY),
+    DECLARE_APPLET(Cumulus, 5, CAT_LOGIC),
+    DECLARE_APPLET(CVRecV2, 24, CAT_SEQUENCER),
+    DECLARE_APPLET(CVSeq, 92, CAT_SEQUENCER),
+    DECLARE_APPLET(DivSeq, 68, CAT_SEQUENCER | CAT_CLOCKING),
+    DECLARE_APPLET(DivSeq10, 80, CAT_SEQUENCER | CAT_CLOCKING),
+    DECLARE_APPLET(DrLoFi, 16, CAT_OTHER),
+    DECLARE_APPLET(DrumMap, 57, CAT_SEQUENCER),
+    DECLARE_APPLET(DualQuant, 9, CAT_QUANTIZER),
 #ifdef PEWPEWPEW
-    , DeclareApplet<OffsetQuant, 90, CAT_QUANTIZER>
+    DECLARE_APPLET(OffsetQuant, 90, CAT_QUANTIZER),
 #endif
 #if !defined(CUSTOM_BUILD) || defined(PEWPEWPEW)
-    , DeclareApplet<DuoTET, 63, CAT_QUANTIZER>
+    DECLARE_APPLET(DuoTET, 63, CAT_QUANTIZER),
 #endif
-    , DeclareApplet<EbbAndLfo, 7, CAT_MODULATOR>
+    DECLARE_APPLET(EbbAndLfo, 7, CAT_MODULATOR),
 #ifdef ENABLE_APP_ENIGMA
-    , DeclareApplet<EnigmaJr, 45, CAT_SEQUENCER>
+    DECLARE_APPLET(EnigmaJr, 45, CAT_SEQUENCER),
 #endif
 #ifdef PEWPEWPEW
-    , DeclareApplet<EnsOscKey, 35, CAT_QUANTIZER>
+    DECLARE_APPLET(EnsOscKey, 35, CAT_QUANTIZER),
 #endif
-    , DeclareApplet<EnvFollow, 42, CAT_UTILITY | CAT_MODULATOR>
+    DECLARE_APPLET(EnvFollow, 42, CAT_UTILITY | CAT_MODULATOR),
 #ifdef __IMXRT1062__
-    , DeclareApplet<EnvSeq, 91, CAT_SEQUENCER>
+    DECLARE_APPLET(EnvSeq, 91, CAT_SEQUENCER),
 #endif
-    , DeclareApplet<EuclidO, 83, CAT_SEQUENCER>
-    , DeclareApplet<EuclidX, 15, CAT_SEQUENCER>
+    DECLARE_APPLET(EuclidO, 83, CAT_SEQUENCER),
+    DECLARE_APPLET(EuclidX, 15, CAT_SEQUENCER),
 #ifdef PEWPEWPEW
-    , DeclareApplet<GameOfLife, 22, CAT_MODULATOR>
+    DECLARE_APPLET(GameOfLife, 22, CAT_MODULATOR),
 #endif
-    , DeclareApplet<GateDelay, 29, CAT_CLOCKING>
+    DECLARE_APPLET(GateDelay, 29, CAT_CLOCKING),
 #ifdef PEWPEWPEW
-    , DeclareApplet<GatedVCA, 17, CAT_UTILITY | CAT_LOGIC>
+    DECLARE_APPLET(GatedVCA, 17, CAT_UTILITY | CAT_LOGIC),
 #endif
-    , DeclareApplet<Logic, 10, CAT_LOGIC | CAT_CLOCKING>
-    , DeclareApplet<LowerRenz, 21, CAT_MODULATOR>
-    , DeclareApplet<Metronome, 50, CAT_CLOCKING>
+    DECLARE_APPLET(Logic, 10, CAT_LOGIC | CAT_CLOCKING),
+    DECLARE_APPLET(LowerRenz, 21, CAT_MODULATOR),
+    DECLARE_APPLET(Metronome, 50, CAT_CLOCKING),
 #ifdef __IMXRT1062__
-    , DeclareApplet<MidiLoop, 81, CAT_MIDI>
+    DECLARE_APPLET(MidiLoop, 81, CAT_MIDI),
 #endif
-    , DeclareApplet<MarkoV, 93, CAT_SEQUENCER>
-    , DeclareApplet<MarkovPerc, 94, CAT_OTHER>
-    , DeclareApplet<hMIDIIn, 150, CAT_MIDI>
-    , DeclareApplet<hMIDIOut, 27, CAT_MIDI>
-    , DeclareApplet<DataStrm, 151, CAT_MIDI>
+    DECLARE_APPLET(MarkoV, 93, CAT_SEQUENCER),
+    DECLARE_APPLET(MarkovPerc, 94, CAT_OTHER),
+    DECLARE_APPLET(hMIDIIn, 150, CAT_MIDI),
+    DECLARE_APPLET(hMIDIOut, 27, CAT_MIDI),
+    DECLARE_APPLET(DataStrm, 151, CAT_MIDI),
 #ifdef PEWPEWPEW
-    , DeclareApplet<MultiScale, 73, CAT_QUANTIZER>
+    DECLARE_APPLET(MultiScale, 73, CAT_QUANTIZER),
 #endif
-    , DeclareApplet<Palimpsest, 20, CAT_SEQUENCER>
-    , DeclareApplet<Pigeons, 71, CAT_SEQUENCER>
-    , DeclareApplet<PolyDiv, 72, CAT_SEQUENCER | CAT_CLOCKING>
-    , DeclareApplet<Ponglet, 99, CAT_OTHER>
-    , DeclareApplet<ProbabilityDivider, 59, CAT_CLOCKING>
-    , DeclareApplet<ProbabilityMelody, 62, CAT_CLOCKING>
-    , DeclareApplet<Relabi, 89, CAT_MODULATOR>
-    , DeclareApplet<ResetClock, 70, CAT_UTILITY | CAT_CLOCKING>
-    , DeclareApplet<RndWalk, 69, CAT_MODULATOR>
+    DECLARE_APPLET(Palimpsest, 20, CAT_SEQUENCER),
+    DECLARE_APPLET(Pigeons, 71, CAT_SEQUENCER),
+    DECLARE_APPLET(PolyDiv, 72, CAT_SEQUENCER | CAT_CLOCKING),
+    DECLARE_APPLET(Ponglet, 99, CAT_OTHER),
+    DECLARE_APPLET(ProbabilityDivider, 59, CAT_CLOCKING),
+    DECLARE_APPLET(ProbabilityMelody, 62, CAT_CLOCKING),
+    DECLARE_APPLET(Relabi, 89, CAT_MODULATOR),
+    DECLARE_APPLET(ResetClock, 70, CAT_UTILITY | CAT_CLOCKING),
+    DECLARE_APPLET(RndWalk, 69, CAT_MODULATOR),
 #ifdef PEWPEWPEW
-    , DeclareApplet<RunglBook, 44, CAT_MODULATOR>
+    DECLARE_APPLET(RunglBook, 44, CAT_MODULATOR),
 #endif
-    , DeclareApplet<ScaleDuet, 26, CAT_QUANTIZER>
-    , DeclareApplet<Schmitt, 40, CAT_LOGIC>
-    , DeclareApplet<Scope, 23, CAT_OTHER>
-    , DeclareApplet<Seq32, 75, CAT_SEQUENCER>
-    , DeclareApplet<SeqPlay7, 76, CAT_SEQUENCER>
-    , DeclareApplet<SequenceX, 14, CAT_SEQUENCER>
-    , DeclareApplet<ShiftGate, 48, CAT_LOGIC | CAT_MODULATOR | CAT_CLOCKING>
+    DECLARE_APPLET(ScaleDuet, 26, CAT_QUANTIZER),
+    DECLARE_APPLET(Schmitt, 40, CAT_LOGIC),
+    DECLARE_APPLET(Scope, 23, CAT_OTHER),
+    DECLARE_APPLET(Seq32, 75, CAT_SEQUENCER),
+    DECLARE_APPLET(SeqPlay7, 76, CAT_SEQUENCER),
+    DECLARE_APPLET(SequenceX, 14, CAT_SEQUENCER),
+    DECLARE_APPLET(ShiftGate, 48, CAT_LOGIC | CAT_MODULATOR | CAT_CLOCKING),
 #ifdef PEWPEWPEW
-    , DeclareApplet<ShiftReg, 77, CAT_LOGIC | CAT_MODULATOR | CAT_CLOCKING>
+    DECLARE_APPLET(ShiftReg, 77, CAT_LOGIC | CAT_MODULATOR | CAT_CLOCKING),
 #endif
-    , DeclareApplet<Shredder, 58, CAT_MODULATOR>
-    , DeclareApplet<Shuffle, 36, CAT_CLOCKING>
-    , DeclareApplet<Slew, 19, CAT_MODULATOR>
-    , DeclareApplet<Squanch, 46, CAT_QUANTIZER>
-    , DeclareApplet<Stairs, 61, CAT_MODULATOR>
-    , DeclareApplet<Strum, 74, CAT_QUANTIZER>
-    , DeclareApplet<Switch, 3, CAT_UTILITY>
-    , DeclareApplet<SwitchSeq, 38, CAT_UTILITY>
-    , DeclareApplet<TB_3PO, 60, CAT_SEQUENCER>
-    , DeclareApplet<TLNeuron, 13, CAT_LOGIC>
+    DECLARE_APPLET(Shredder, 58, CAT_MODULATOR),
+    DECLARE_APPLET(Shuffle, 36, CAT_CLOCKING),
+    DECLARE_APPLET(Slew, 19, CAT_MODULATOR),
+    DECLARE_APPLET(Squanch, 46, CAT_QUANTIZER),
+    DECLARE_APPLET(Stairs, 61, CAT_MODULATOR),
+    DECLARE_APPLET(Strum, 74, CAT_QUANTIZER),
+    DECLARE_APPLET(Switch, 3, CAT_UTILITY),
+    DECLARE_APPLET(SwitchSeq, 38, CAT_UTILITY),
+    DECLARE_APPLET(TB_3PO, 60, CAT_SEQUENCER),
+    DECLARE_APPLET(TLNeuron, 13, CAT_LOGIC),
 #ifdef PEWPEWPEW
-    , DeclareApplet<Trending, 37, CAT_LOGIC>
+    DECLARE_APPLET(Trending, 37, CAT_LOGIC),
 #endif
-    , DeclareApplet<TrigSeq, 11, CAT_SEQUENCER | CAT_CLOCKING>
-    , DeclareApplet<TrigSeq16, 25, CAT_SEQUENCER | CAT_CLOCKING>
-    , DeclareApplet<TruthCat3, 85, CAT_LOGIC | CAT_SEQUENCER | CAT_CLOCKING>
-    , DeclareApplet<TruthCat4, 84, CAT_LOGIC | CAT_SEQUENCER | CAT_CLOCKING>
-    , DeclareApplet<Tuner, 39, CAT_OTHER>
-    , DeclareApplet<TwoRings, 18, CAT_SEQUENCER>
-    , DeclareApplet<VectorEG, 52, CAT_MODULATOR>
-    , DeclareApplet<VectorLFO, 49, CAT_MODULATOR>
-    , DeclareApplet<VectorMod, 53, CAT_MODULATOR> // awkward middle child
-    , DeclareApplet<VectorMorph, 54, CAT_MODULATOR>
-    , DeclareApplet<Voltage, 43, CAT_UTILITY>
+    DECLARE_APPLET(TrigSeq, 11, CAT_SEQUENCER | CAT_CLOCKING),
+    DECLARE_APPLET(TrigSeq16, 25, CAT_SEQUENCER | CAT_CLOCKING),
+    DECLARE_APPLET(TruthCat3, 85, CAT_LOGIC | CAT_SEQUENCER | CAT_CLOCKING),
+    DECLARE_APPLET(TruthCat4, 84, CAT_LOGIC | CAT_SEQUENCER | CAT_CLOCKING),
+    DECLARE_APPLET(Tuner, 39, CAT_OTHER),
+    DECLARE_APPLET(TwoRings, 18, CAT_SEQUENCER),
+    DECLARE_APPLET(VectorEG, 52, CAT_MODULATOR),
+    DECLARE_APPLET(VectorLFO, 49, CAT_MODULATOR),
+    DECLARE_APPLET(VectorMod, 53, CAT_MODULATOR), // awkward middle child
+    DECLARE_APPLET(VectorMorph, 54, CAT_MODULATOR),
+    DECLARE_APPLET(Voltage, 43, CAT_UTILITY),
 #ifdef PEWPEWPEW
-    , DeclareApplet<WTVCO, 67, CAT_OTHER>
+    DECLARE_APPLET(WTVCO, 67, CAT_OTHER),
 #endif
-    , DeclareApplet<Xfader, 33, CAT_UTILITY>
->{};
+    DECLARE_APPLET(Xfader, 33, CAT_UTILITY),
+};
 
+// Populate the registry before anything uses it. This file is included ahead
+// of apps/_config.h in OC_apps.cpp, so within-TU static initialization order
+// guarantees the registry is ready before any app constructors run.
+static const bool builtin_applets_registered __attribute__((unused)) =
+    applet_registry.RegisterAll(builtin_applets,
+                                sizeof(builtin_applets) / sizeof(builtin_applets[0]));
+
+// Runtime count of available applets (was a compile-time constant before the
+// loadable-slots refactor; same name so call sites are unchanged).
+#define HEMISPHERE_AVAILABLE_APPLETS ((int)applet_registry.count())
 
 namespace HS {
-  static constexpr auto appletIds = reg.getIds();
-  constexpr int HEMISPHERE_AVAILABLE_APPLETS = appletIds.size();
-
   uint64_t hidden_applets[2] = { 0, 0 };
   bool applet_is_hidden(const int& index) {
     return (hidden_applets[index/64] >> (index%64)) & 1;
@@ -281,24 +296,20 @@ namespace HS {
   }
 
   HemisphereApplet * get_applet(const int index, HEM_SIDE slot = LEFT_HEMISPHERE) {
-    return reg.get(appletIds[index], slot);
+    return applet_registry.get_by_index(index, slot);
   }
 
   const char * get_applet_name(const int index) {
-    return reg.getName(index);
+    return applet_registry.getName(index);
   }
 
   const uint8_t * get_applet_icon(const int index) {
-    return reg.getIcon(index);
+    return applet_registry.getIcon(index);
   }
 
-  constexpr int get_applet_index_by_id(const RegID id) {
-    int index = 0;
-    for (int i = 0; i < HEMISPHERE_AVAILABLE_APPLETS; i++)
-    {
-        if (appletIds[i] == id) index = i;
-    }
-    return index;
+  int get_applet_index_by_id(const RegID id) {
+    const int index = applet_registry.Find(id);
+    return index < 0 ? 0 : index; // same not-found fallback as before
   }
 
   int get_next_applet_index(int index, const int dir) {

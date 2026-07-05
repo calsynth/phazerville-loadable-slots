@@ -61,66 +61,55 @@ private:
 
 extern AppSwitcher app_switcher;
 
-// Helpers
-
-template <typename Tuple, size_t... Is>
-std::array<AppBase *, std::tuple_size<Tuple>::value> tuple_to_array(Tuple &tuple, util::index_sequence<Is...>) {
-    return std::array<AppBase *, std::tuple_size<Tuple>::value>{ &std::get<Is>(tuple)... };
-}
-
-template <typename Tuple>
-std::array<AppBase *, std::tuple_size<Tuple>::value> tuple_to_array(Tuple &tuple) {
-    return tuple_to_array(tuple, typename util::make_index_sequence<std::tuple_size<Tuple>::value>::type());
-}
-
-template <typename Empty, typename... Ts>
-class AppContainer {
-private:
-  using TupleType = std::tuple<Ts...>;
-  using ArrayType = std::array<AppBase *, sizeof...(Ts)>;
-
-  TupleType instances_;
-  const ArrayType pointers_ = tuple_to_array(instances_);
-
+// Runtime registry of full-screen apps.
+//
+// Phase 1 of the loadable-slots project: replaces the compile-time
+// AppContainer<...> tuple. Built-in apps are static instances registered at
+// startup (see apps/_config.h); later, flash slots will register factory-
+// created apps through the same interface.
+class AppRegistry {
 public:
+  static constexpr size_t kMaxApps = 32;
 
-  static_assert(sizeof...(Ts) >= 1, "At least one app type required");
-
-  template <size_t N>
-  static constexpr uint16_t GetAppIDAtIndex() {
-    return std::tuple_element<N, TupleType>::type::kAppId;
+  // Returns false if full or an app with the same ID is already registered.
+  bool Register(AppBase *app) {
+    if (count_ >= kMaxApps || FindAppByID(app->id())) return false;
+    apps_[count_++] = app;
+    return true;
   }
 
-  static constexpr size_t TotalAppDataStorageSize() {
-    return util::sum<size_t, AppStorageChunkSize<Ts>::value...>::value;
+  bool RegisterAll(AppBase *const *table, size_t n) {
+    bool ok = true;
+    for (size_t i = 0; i < n; ++i) ok = Register(table[i]) && ok;
+    return ok;
   }
 
-  static constexpr size_t kNumApps = sizeof...(Ts);
-
-  constexpr size_t num_apps() const {
-    return kNumApps;
+  size_t num_apps() const {
+    return count_;
   }
 
-  inline AppBase * operator [](size_t i) { return pointers_[i]; }
+  inline AppBase * operator [](size_t i) const { return apps_[i]; }
 
   template <typename T>
   void for_each(T op) {
-    std::for_each(std::begin(pointers_), std::end(pointers_), op);
+    for (size_t i = 0; i < count_; ++i) op(apps_[i]);
   }
 
   AppBase *FindAppByID(uint16_t id) const {
-    auto result =
-      std::find_if(std::begin(pointers_), std::end(pointers_),
-                   [&id](AppBase *app) { return app->id() == id; });
-    return result != std::end(pointers_) ? *result : nullptr;
+    for (size_t i = 0; i < count_; ++i)
+      if (apps_[i]->id() == id) return apps_[i];
+    return nullptr;
   }
 
   size_t IndexOfAppByID(uint16_t id) const {
-    auto result =
-      std::find_if(std::begin(pointers_), std::end(pointers_),
-                   [&id](AppBase *app) { return app->id() == id; });
-    return result != std::end(pointers_) ? std::distance(std::begin(pointers_), result) : num_apps();
+    for (size_t i = 0; i < count_; ++i)
+      if (apps_[i]->id() == id) return i;
+    return count_;
   }
+
+private:
+  AppBase *apps_[kMaxApps] = {};
+  size_t count_ = 0;
 };
 
 } // OC

@@ -1,104 +1,94 @@
 /*
- * A collection of type factories and applet pointers for lazy initialization.
- * Started with example code from ChatGPT.
+ * Applet registries.
+ *
+ * Phase 1 of the loadable-slots project: the former compile-time template
+ * Registry (variadic DeclareApplet<...> list, constexpr factory array) has
+ * been replaced by a runtime registry of descriptors. Built-in applets are
+ * registered at startup from a descriptor table; later, flash slots will
+ * register their descriptors through the same interface.
  */
-
-#include <memory>
-#include <type_traits>
+#pragma once
 
 using RegID = uint64_t;
 
-// --- Declare an applet for the Registry ---
-template<typename T, RegID Id, uint8_t Categories>
-struct DeclareApplet {
-    using type = T;
-    static constexpr RegID id = Id;
-    static constexpr uint8_t categories = Categories;
+// A descriptor fully describes one applet to the registry: identity,
+// UI metadata, and a factory that heap-allocates an instance.
+template <class T>
+struct AppletDescriptor {
+    RegID id;
+    uint8_t categories;
+    const char* name;
+    const uint8_t* icon;
+    T* (*factory)();
 };
 
-template<typename T>
-struct DeclareFancyApplet {
-    using type = T;
-    static constexpr RegID id = strhash(type::applet_name_());
-    static constexpr uint8_t categories = 0;
-};
+// Produce a descriptor for an applet class declared with the static
+// name/icon boilerplate (applet_name_ / applet_icon_).
+#define DECLARE_APPLET(T, Id, Categories) \
+  AppletDescriptor<HemisphereApplet>{ Id, Categories, T::applet_name_(), \
+    T::applet_icon_(), +[]() -> HemisphereApplet* { return new T(); } }
 
-// --- Duplicate ID check ---
-template<RegID... Ids>
-struct NoDuplicateIDs;
+// Audio applets identify themselves by name hash (see applet_id()).
+#define DECLARE_AUDIO_APPLET(T) \
+  AppletDescriptor<HemisphereAudioApplet>{ strhash(T::applet_name_()), 0, \
+    T::applet_name_(), T::applet_icon_(), \
+    +[]() -> HemisphereAudioApplet* { return new T(); } }
 
-template<>
-struct NoDuplicateIDs<> : std::true_type {};
+// Runtime registry: a bounded table of descriptors plus lazily created
+// instances, one per (instance-slot, applet) pair.
+// - MaxCount is the capacity of the descriptor table
+// - Slots is the number of live instance positions (e.g. 4 quadrants)
+template <class T, size_t MaxCount, size_t Slots>
+class RuntimeRegistry {
+public:
+    using Descriptor = AppletDescriptor<T>;
 
-template<RegID First, RegID... Rest>
-struct NoDuplicateIDs<First, Rest...>
-    : std::bool_constant<((First != Rest) && ...) && NoDuplicateIDs<Rest...>::value> {};
+    size_t count() const { return count_; }
 
-// --- Registry ---
-template <class T, size_t Slots, typename... Declarations>
-struct Registry {
-    using FactoryFn = T* (*)();
-    static constexpr size_t Size = sizeof...(Declarations);
-
-    // Compile-time build of factories array
-    static constexpr std::array<FactoryFn, Size> buildFactories() {
-        std::array<FactoryFn, Size> arr{
-          (+[]() -> T* { return new typename Declarations::type(); }) ...
-        };
-        return arr;
+    // Returns false if the table is full or the ID is already taken.
+    bool Register(const Descriptor& d) {
+        if (count_ >= MaxCount || Find(d.id) >= 0) return false;
+        descriptors_[count_++] = d;
+        return true;
     }
 
-    static constexpr std::array<FactoryFn, Size> factories = buildFactories();
-
-    mutable std::array<std::array<T*, Size>, Slots> instances{}; // Raw pointers, default nullptr
-
-    constexpr Registry() {
-        static_assert(NoDuplicateIDs<Declarations::id...>::value,
-                      "Duplicate Applet IDs detected in Registry!");
-        // TODO: compiler doesn't like this syntax?
-        //(static_assert(Declarations::id <= MaxID, "Applet ID exceeds MaxID for Registry"), ...);
+    bool RegisterAll(const Descriptor* table, size_t n) {
+        bool ok = true;
+        for (size_t i = 0; i < n; ++i) ok = Register(table[i]) && ok;
+        return ok;
     }
 
-    static constexpr std::array<RegID, sizeof...(Declarations)> getIds() {
-      std::array<RegID, sizeof...(Declarations)> arr{ Declarations::id ... };
-      return arr;
+    // Index of an ID in the table, or -1 if unknown
+    int Find(RegID id) const {
+        for (size_t i = 0; i < count_; ++i)
+            if (descriptors_[i].id == id) return (int)i;
+        return -1;
     }
 
-    static constexpr std::array<uint8_t, sizeof...(Declarations)> getCategories() {
-      return {Declarations::categories ...};
-    }
-    static constexpr std::array<const char *, sizeof...(Declarations)> getNames() {
-      return {Declarations::type::applet_name_() ...};
-    }
-    static constexpr std::array<const uint8_t*, sizeof...(Declarations)> getIcons() {
-      return {Declarations::type::applet_icon_() ...};
-    }
-
-    const char* getName(int index) const {
-      return getNames()[index];
-    }
-    const uint8_t* getIcon(int index) const {
-      return getIcons()[index];
-    }
+    RegID getId(size_t index) const { return descriptors_[index].id; }
+    uint8_t getCategories(size_t index) const { return descriptors_[index].categories; }
+    const char* getName(size_t index) const { return descriptors_[index].name; }
+    const uint8_t* getIcon(size_t index) const { return descriptors_[index].icon; }
 
     T* get(RegID id, size_t slot = 0) const {
-        int idx = -1;
-        auto Ids = getIds();
-        for (size_t i = 0; i < Size; ++i) {
-          if (id == Ids[i]) {
-            idx = i;
-            break;
-          }
-        }
-        if (idx < 0 || !factories[idx]) {
-            return nullptr;
-        }
-        if (!instances[slot][idx]) {
-            Serial.printf("Free RAM: %d\n", OC::CORE::FreeRam());
-            Serial.printf("AppletRegistry: new - ID: %u Index: %d Slot: %u\n", id, idx, slot);
-            instances[slot][idx] = factories[idx]();
-            Serial.println(instances[slot][idx]->applet_name());
-        }
-        return instances[slot][idx];
+        int idx = Find(id);
+        return (idx < 0) ? nullptr : get_by_index((size_t)idx, slot);
     }
+
+    T* get_by_index(size_t idx, size_t slot = 0) const {
+        if (idx >= count_ || slot >= Slots) return nullptr;
+        if (!instances_[slot][idx]) {
+            Serial.printf("Free RAM: %d\n", OC::CORE::FreeRam());
+            Serial.printf("AppletRegistry: new - ID: %u Index: %u Slot: %u\n",
+                          (unsigned)descriptors_[idx].id, (unsigned)idx, (unsigned)slot);
+            instances_[slot][idx] = descriptors_[idx].factory();
+            Serial.println(instances_[slot][idx]->applet_name());
+        }
+        return instances_[slot][idx];
+    }
+
+private:
+    Descriptor descriptors_[MaxCount] = {};
+    mutable T* instances_[Slots][MaxCount] = {};
+    size_t count_ = 0;
 };

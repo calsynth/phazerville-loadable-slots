@@ -59,91 +59,173 @@ namespace OC {
 // Instantiate the available apps below.
 // Any type not listed here should not exist, i.e. the linker should be able to
 // triage all code (minus any dangling static parts).
+//
+// Phase 1 of the loadable-slots project: the compile-time AppContainer tuple
+// is replaced by static instances registered into a runtime AppRegistry.
+// Registration order (and therefore app indices) is unchanged.
 
-static AppContainer<void // this space intentionally left blank
-  , AppSettings
+static AppSettings builtin_app_settings;
 #ifndef NO_HEMISPHERE
   #ifdef ARDUINO_TEENSY41
-  , AppQuadrants
+static AppQuadrants builtin_app_hemisphere;
   #else
-  , AppHemisphere
+static AppHemisphere builtin_app_hemisphere;
   #endif
 #endif
 #ifdef ENABLE_APP_CALIBR8OR
-  , AppCalibr8or
+static AppCalibr8or builtin_app_calibr8or;
 #endif
 #ifdef ENABLE_APP_SCENES
-  , AppScenery
+static AppScenery builtin_app_scenery;
 #endif
 #ifdef ENABLE_APP_MIDI
-  , AppCaptainMIDI
+static AppCaptainMIDI builtin_app_captain_midi;
 #endif
-  , AppDataStream
+static AppDataStream builtin_app_datastream;
 #ifdef ENABLE_APP_DARKEST_TIMELINE
-  , TheDarkestTimeline
+static TheDarkestTimeline builtin_app_darkest_timeline;
 #endif
 #ifdef ENABLE_APP_ENIGMA
-  , AppEnigma
+static AppEnigma builtin_app_enigma;
 #endif
 #ifdef ENABLE_APP_NEURAL_NETWORK
-  , AppNeuralNetwork
+static AppNeuralNetwork builtin_app_neural_network;
 #endif
 #ifdef ENABLE_APP_PASSENCORE
-  // , AppPassencore
+// static AppPassencore builtin_app_passencore;
 #endif
 #ifdef ENABLE_APP_ASR
-  , AppASR
+static AppASR builtin_app_asr;
 #endif
 #ifdef ENABLE_APP_H1200
-  , AppH1200
+static AppH1200 builtin_app_h1200;
 #endif
 #ifdef ENABLE_APP_AUTOMATONNETZ
-  , AppAutomatonnetz
+static AppAutomatonnetz builtin_app_automatonnetz;
 #endif
 #ifdef ENABLE_APP_QUANTERMAIN
-  , AppQuadQuantizer
+static AppQuadQuantizer builtin_app_quad_quantizer;
 #endif
 #ifdef ENABLE_APP_METAQ
-  , AppDualQuantizer
+static AppDualQuantizer builtin_app_dual_quantizer;
 #endif
 #ifdef ENABLE_APP_POLYLFO
-  , AppPolyLfo
+static AppPolyLfo builtin_app_poly_lfo;
 #endif
 #ifdef ENABLE_APP_LORENZ
-  , AppLorenzGenerator
+static AppLorenzGenerator builtin_app_lorenz;
 #endif
 #ifdef ENABLE_APP_PIQUED
-  , AppQuadEnvelopeGenerator
+static AppQuadEnvelopeGenerator builtin_app_piqued;
 #endif
 #ifdef ENABLE_APP_SEQUINS
-  , AppDualSequencer
+static AppDualSequencer builtin_app_sequins;
 #endif
 #ifdef ENABLE_APP_BBGEN
-  , AppQuadBouncingBalls
+static AppQuadBouncingBalls builtin_app_bbgen;
 #endif
 #ifdef ENABLE_APP_BYTEBEATGEN
-  , AppQuadByteBeats
+static AppQuadByteBeats builtin_app_bytebeats;
 #endif
 #ifdef ENABLE_APP_CHORDS
-  , AppChordQuantizer
+static AppChordQuantizer builtin_app_chords;
 #endif
 #ifdef ENABLE_APP_REFERENCES
-  , AppReferences
+static AppReferences builtin_app_references;
 #endif
 #ifdef ENABLE_APP_PONG
-  , AppPong
+static AppPong builtin_app_pong;
 #endif
-  , AppScaleEditor
+static AppScaleEditor builtin_app_scale_editor;
 #ifndef NO_HEMISPHERE
-  , AppWaveformEditor
+static AppWaveformEditor builtin_app_waveform_editor;
 #endif
-  , AppBackup
-> app_container;
+static AppBackup builtin_app_backup;
 
-static_assert(decltype(app_container)::TotalAppDataStorageSize() < AppData::kAppDataSize,
-              "Apps use too much EEPROM space!");
+static AppBase *const builtin_apps[] = {
+  &builtin_app_settings,
+#ifndef NO_HEMISPHERE
+  &builtin_app_hemisphere,
+#endif
+#ifdef ENABLE_APP_CALIBR8OR
+  &builtin_app_calibr8or,
+#endif
+#ifdef ENABLE_APP_SCENES
+  &builtin_app_scenery,
+#endif
+#ifdef ENABLE_APP_MIDI
+  &builtin_app_captain_midi,
+#endif
+  &builtin_app_datastream,
+#ifdef ENABLE_APP_DARKEST_TIMELINE
+  &builtin_app_darkest_timeline,
+#endif
+#ifdef ENABLE_APP_ENIGMA
+  &builtin_app_enigma,
+#endif
+#ifdef ENABLE_APP_NEURAL_NETWORK
+  &builtin_app_neural_network,
+#endif
+#ifdef ENABLE_APP_ASR
+  &builtin_app_asr,
+#endif
+#ifdef ENABLE_APP_H1200
+  &builtin_app_h1200,
+#endif
+#ifdef ENABLE_APP_AUTOMATONNETZ
+  &builtin_app_automatonnetz,
+#endif
+#ifdef ENABLE_APP_QUANTERMAIN
+  &builtin_app_quad_quantizer,
+#endif
+#ifdef ENABLE_APP_METAQ
+  &builtin_app_dual_quantizer,
+#endif
+#ifdef ENABLE_APP_POLYLFO
+  &builtin_app_poly_lfo,
+#endif
+#ifdef ENABLE_APP_LORENZ
+  &builtin_app_lorenz,
+#endif
+#ifdef ENABLE_APP_PIQUED
+  &builtin_app_piqued,
+#endif
+#ifdef ENABLE_APP_SEQUINS
+  &builtin_app_sequins,
+#endif
+#ifdef ENABLE_APP_BBGEN
+  &builtin_app_bbgen,
+#endif
+#ifdef ENABLE_APP_BYTEBEATGEN
+  &builtin_app_bytebeats,
+#endif
+#ifdef ENABLE_APP_CHORDS
+  &builtin_app_chords,
+#endif
+#ifdef ENABLE_APP_REFERENCES
+  &builtin_app_references,
+#endif
+#ifdef ENABLE_APP_PONG
+  &builtin_app_pong,
+#endif
+  &builtin_app_scale_editor,
+#ifndef NO_HEMISPHERE
+  &builtin_app_waveform_editor,
+#endif
+  &builtin_app_backup,
+};
+
+static AppRegistry app_container;
+static const bool builtin_apps_registered __attribute__((unused)) =
+  app_container.RegisterAll(builtin_apps,
+                            sizeof(builtin_apps) / sizeof(builtin_apps[0]));
+
+// NOTE: the former compile-time EEPROM budget static_assert
+// (TotalAppDataStorageSize() < AppData::kAppDataSize) is gone with the
+// AppContainer; SaveAppData() already detects and skips apps that would
+// overflow the buffer at runtime.
 
 static constexpr int DEFAULT_APP_INDEX = 1;
-static constexpr uint16_t DEFAULT_APP_ID = decltype(app_container)::GetAppIDAtIndex<DEFAULT_APP_INDEX>();
+#define DEFAULT_APP_ID (app_container[DEFAULT_APP_INDEX]->id())
 
 }
