@@ -2,6 +2,7 @@
 
 #include "AudioIO.h"
 #include "HemisphereAudioApplet.h"
+#include "AppletRegistry.h"
 #include "OC_ui.h"
 #include "PhzConfig.h"
 #include "elapsedMillis.h"
@@ -19,26 +20,15 @@ class Slot {};
 
 template <
   uint_fast8_t Slots,
-  size_t NumMonoProcessors,
-  size_t NumStereoProcessors,
-  typename MonoReg,
-  typename StereoReg>
+  typename RegT>
 class AudioAppletSubapp {
 public:
-  MonoReg &mono_applets;
-  StereoReg &stereo_applets;
+  RegT &mono_applets;
+  RegT &stereo_applets;
 
-  const array<RegID, NumMonoProcessors> mono_appletIds;
-  const array<RegID, NumStereoProcessors> stereo_appletIds;
-
-  static constexpr size_t NumStereoSources = NumStereoProcessors;
-  static constexpr size_t NumMonoSources = NumMonoProcessors;
-
-  AudioAppletSubapp(MonoReg &mono_applets_, StereoReg &stereo_applets_)
+  AudioAppletSubapp(RegT &mono_applets_, RegT &stereo_applets_)
     : mono_applets(mono_applets_)
     , stereo_applets(stereo_applets_)
-    , mono_appletIds(mono_applets.getIds())
-    , stereo_appletIds(stereo_applets.getIds())
   {
     selected_mono_applets[0].fill(0);
     selected_mono_applets[1].fill(0);
@@ -348,8 +338,8 @@ public:
         menutimer[side] = 0;
         break;
       case SWITCH_APPLET: {
-        int n = IsStereo(c) ? (c == 0 ? NumStereoSources : NumStereoProcessors)
-                            : (c == 0 ? NumMonoSources : NumMonoProcessors);
+        int n = IsStereo(c) ? (int)stereo_applets.count()
+                            : (int)mono_applets.count();
         candidate[side] = constrain(candidate[side] + dir, 0, n - 1);
         menutimer[side] = 0;
         break;
@@ -619,7 +609,7 @@ private:
   HemisphereAudioApplet& get_mono_applet(
     HEM_SIDE side, size_t slot, size_t ix
   ) {
-    HemisphereAudioApplet* target = mono_applets.get(mono_appletIds[ix], side * Slots + slot);
+    HemisphereAudioApplet* target = mono_applets.get_by_index(ix, side * Slots + slot);
     if (target) return *target;
 
     static uint8_t counter = 0;
@@ -631,7 +621,7 @@ private:
   }
 
   HemisphereAudioApplet& get_stereo_applet(size_t slot, size_t ix) {
-    HemisphereAudioApplet* target = stereo_applets.get(stereo_appletIds[ix], slot);
+    HemisphereAudioApplet* target = stereo_applets.get_by_index(ix, slot);
     if (target) return *target;
 
     static uint8_t counter = 0;
@@ -657,24 +647,18 @@ private:
     return get_selected_mono_applet(side, slot);
   }
 
-  template <size_t N>
-  int get_applet_ix_by_id(array<RegID, N> appletIds, RegID id, int default_value = 0) {
-    for (size_t i = 0; i < appletIds.size(); i++) {
-      if (appletIds[i] == id) return static_cast<int>(i);
-    }
-    return default_value;
-  }
-
   int get_mono_applet_ix_by_id(
     HEM_SIDE side, int slot, RegID id, int default_value = 0
   ) {
-    return get_applet_ix_by_id(mono_appletIds, id, default_value);
+    const int ix = mono_applets.Find(id);
+    return ix < 0 ? default_value : ix;
   }
 
   int get_stereo_applet_ix_by_id(
     int slot, RegID id, int default_value = 0
   ) {
-      return get_applet_ix_by_id(stereo_appletIds, id, default_value);
+    const int ix = stereo_applets.Find(id);
+    return ix < 0 ? default_value : ix;
   }
 
   HemisphereAudioApplet& get_listed_stereo_applet(int slot) {

@@ -10,6 +10,7 @@
 #include "../Audio/AudioPassthrough.h"
 #include "../Audio/AudioVCA.h"
 #include "../Audio/InterpolatingStream.h"
+#include "../AppletRegistry.h"
 
 // hacks to effectively rewrite part of the applet boilerplate,
 // making names and icons static
@@ -60,67 +61,81 @@ Factory<AudioEffectReverbSchroeder, 8> HemisphereAudioApplet::bung_factory;
 Factory<AudioEffectFreeverb, 8> HemisphereAudioApplet::verb_factory;
 Factory<AudioEffectDynamics, 20> HemisphereAudioApplet::compressor_factory;
 
+// Capacity for built-in plus future slot-loaded audio applets.
+static constexpr size_t AUDIO_MAX_APPLET_COUNT = 64;
+
+// Instance dimension covers the larger (mono) case: 2 lanes (L/R) per slot.
+// The stereo registry shares the type for simplicity; it just uses fewer.
+using AudioAppletRegistry =
+  RuntimeRegistry<HemisphereAudioApplet, AUDIO_MAX_APPLET_COUNT, NUM_SLOTS * 2>;
+
+AudioAppletRegistry mono_applets;
+AudioAppletRegistry stereo_applets;
+
 // TODO: categories
-constexpr Registry mono_applets = Registry<HemisphereAudioApplet, NUM_SLOTS * 2
-    , DeclareFancyApplet<PassthruApplet<MONO>>
-    , DeclareFancyApplet<InputApplet<MONO>>
-    , DeclareFancyApplet<UpsampledApplet<MONO>>
-    , DeclareFancyApplet<OscApplet>
-    , DeclareFancyApplet<HandSawApplet>
-    , DeclareFancyApplet<HarmOscApplet>
-    , DeclareFancyApplet<FMDrumApplet>
-    , DeclareFancyApplet<WavPlayerApplet<MONO>>
-    , DeclareFancyApplet<OneShotPlayerApplet<MONO>>
-    , DeclareFancyApplet<VcaApplet<MONO>>
-    , DeclareFancyApplet<LadderApplet<MONO>>
-    , DeclareFancyApplet<FilterFolderApplet<MONO>>
-    , DeclareFancyApplet<DelayApplet<MONO>>
-    // , DeclareFancyApplet<AbyssApplet<MONO>>
-    // , DeclareFancyApplet<AnimorfApplet<MONO>>
-    , DeclareFancyApplet<PhazerApplet>
-    , DeclareFancyApplet<ReverbApplet>
-    , DeclareFancyApplet<BungverbApplet>
-    , DeclareFancyApplet<DynamicsApplet<MONO>>
-    , DeclareFancyApplet<ThreeBandzApplet<MONO>>
-    , DeclareFancyApplet<TuneTrackerApplet<MONO>>
-    , DeclareFancyApplet<GlitchApplet<MONO>>
-    , DeclareFancyApplet<GritApplet<MONO>>
-    , DeclareFancyApplet<MistierApplet<MONO>>
-    , DeclareFancyApplet<AdvKrpsStrngApplet>
-    , DeclareFancyApplet<ModalResonatorApplet<MONO>>
-    , DeclareFancyApplet<WTVCOApplet>
+// NOTE: order matters — mirrors upstream v2.0.1 exactly. Index 0 (Passthru)
+// is the "empty" selection the UI won't open; index 1 (Input) is the top-slot default.
+static const AppletDescriptor<HemisphereAudioApplet> builtin_mono_applets[] = {
+    DECLARE_AUDIO_APPLET(PassthruApplet<MONO>),
+    DECLARE_AUDIO_APPLET(InputApplet<MONO>),
+    DECLARE_AUDIO_APPLET(UpsampledApplet<MONO>),
+    DECLARE_AUDIO_APPLET(OscApplet),
+    DECLARE_AUDIO_APPLET(HandSawApplet),
+    DECLARE_AUDIO_APPLET(HarmOscApplet),
+    DECLARE_AUDIO_APPLET(FMDrumApplet),
+    DECLARE_AUDIO_APPLET(WavPlayerApplet<MONO>),
+    DECLARE_AUDIO_APPLET(OneShotPlayerApplet<MONO>),
+    DECLARE_AUDIO_APPLET(VcaApplet<MONO>),
+    DECLARE_AUDIO_APPLET(LadderApplet<MONO>),
+    DECLARE_AUDIO_APPLET(FilterFolderApplet<MONO>),
+    DECLARE_AUDIO_APPLET(DelayApplet<MONO>),
+    // DECLARE_AUDIO_APPLET(AbyssApplet<MONO>),
+    // DECLARE_AUDIO_APPLET(AnimorfApplet<MONO>),
+    DECLARE_AUDIO_APPLET(PhazerApplet),
+    DECLARE_AUDIO_APPLET(ReverbApplet),
+    DECLARE_AUDIO_APPLET(BungverbApplet),
+    DECLARE_AUDIO_APPLET(DynamicsApplet<MONO>),
+    DECLARE_AUDIO_APPLET(ThreeBandzApplet<MONO>),
+    DECLARE_AUDIO_APPLET(TuneTrackerApplet<MONO>),
+    DECLARE_AUDIO_APPLET(GlitchApplet<MONO>),
+    DECLARE_AUDIO_APPLET(GritApplet<MONO>),
+    DECLARE_AUDIO_APPLET(MistierApplet<MONO>),
+    DECLARE_AUDIO_APPLET(AdvKrpsStrngApplet),
+    DECLARE_AUDIO_APPLET(ModalResonatorApplet<MONO>),
+    DECLARE_AUDIO_APPLET(WTVCOApplet),
 #ifndef AUDIO_INTERFACE
-    , DeclareFancyApplet<WavRecorderApplet<MONO>>
+    DECLARE_AUDIO_APPLET(WavRecorderApplet<MONO>),
 #endif
->{};
+};
 
-constexpr Registry stereo_applets = Registry<HemisphereAudioApplet, NUM_SLOTS
-  , DeclareFancyApplet<PassthruApplet<STEREO>>
-  , DeclareFancyApplet<InputApplet<STEREO>>
-  , DeclareFancyApplet<UpsampledApplet<STEREO>>
-  , DeclareFancyApplet<CrosspanApplet>
-  , DeclareFancyApplet<MidSideApplet>
-  , DeclareFancyApplet<VcaApplet<STEREO>>
-  , DeclareFancyApplet<DynamicsApplet<STEREO>>
-  , DeclareFancyApplet<ThreeBandzApplet<STEREO>>
-  , DeclareFancyApplet<DelayApplet<STEREO>>
-  // , DeclareFancyApplet<AbyssApplet<STEREO>>
-  // , DeclareFancyApplet<AnimorfApplet<STEREO>>
-  , DeclareFancyApplet<LadderApplet<STEREO>>
-  , DeclareFancyApplet<FilterFolderApplet<STEREO>>
-  , DeclareFancyApplet<WavPlayerApplet<STEREO>>
-  , DeclareFancyApplet<OneShotPlayerApplet<STEREO>>
+static const AppletDescriptor<HemisphereAudioApplet> builtin_stereo_applets[] = {
+    DECLARE_AUDIO_APPLET(PassthruApplet<STEREO>),
+    DECLARE_AUDIO_APPLET(InputApplet<STEREO>),
+    DECLARE_AUDIO_APPLET(UpsampledApplet<STEREO>),
+    DECLARE_AUDIO_APPLET(CrosspanApplet),
+    DECLARE_AUDIO_APPLET(MidSideApplet),
+    DECLARE_AUDIO_APPLET(VcaApplet<STEREO>),
+    DECLARE_AUDIO_APPLET(DynamicsApplet<STEREO>),
+    DECLARE_AUDIO_APPLET(ThreeBandzApplet<STEREO>),
+    DECLARE_AUDIO_APPLET(DelayApplet<STEREO>),
+    // DECLARE_AUDIO_APPLET(AbyssApplet<STEREO>),
+    // DECLARE_AUDIO_APPLET(AnimorfApplet<STEREO>),
+    DECLARE_AUDIO_APPLET(LadderApplet<STEREO>),
+    DECLARE_AUDIO_APPLET(FilterFolderApplet<STEREO>),
+    DECLARE_AUDIO_APPLET(WavPlayerApplet<STEREO>),
+    DECLARE_AUDIO_APPLET(OneShotPlayerApplet<STEREO>),
 #ifndef AUDIO_INTERFACE
-  , DeclareFancyApplet<ModalResonatorApplet<STEREO>>
-  , DeclareFancyApplet<WavRecorderApplet<STEREO>>
+    DECLARE_AUDIO_APPLET(ModalResonatorApplet<STEREO>),
+    DECLARE_AUDIO_APPLET(WavRecorderApplet<STEREO>),
 #endif
->{};
+};
 
-static constexpr auto mono_appletIds = mono_applets.getIds();
-constexpr int MONO_POOL_SIZE = mono_appletIds.size();
-
-static constexpr auto stereo_appletIds = stereo_applets.getIds();
-constexpr int STEREO_POOL_SIZE = stereo_appletIds.size();
+static const bool mono_applets_registered __attribute__((unused)) =
+  mono_applets.RegisterAll(builtin_mono_applets,
+    sizeof(builtin_mono_applets) / sizeof(builtin_mono_applets[0]));
+static const bool stereo_applets_registered __attribute__((unused)) =
+  stereo_applets.RegisterAll(builtin_stereo_applets,
+    sizeof(builtin_stereo_applets) / sizeof(builtin_stereo_applets[0]));
 
 /*DMAMEM std::tuple<*/
 /*  PassthruApplet<MONO>,*/
@@ -158,6 +173,6 @@ using Unwrap = typename std::remove_reference<
 
 #include "../AudioAppletSubapp.h"
 
-AudioAppletSubapp<NUM_SLOTS, MONO_POOL_SIZE, STEREO_POOL_SIZE, decltype(mono_applets), decltype(stereo_applets)> audio_app(
+AudioAppletSubapp<NUM_SLOTS, AudioAppletRegistry> audio_app(
   mono_applets, stereo_applets
 );

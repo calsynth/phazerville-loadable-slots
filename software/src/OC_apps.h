@@ -90,6 +90,10 @@ public:
 
   // Main implementation interface for derived classes
   virtual void Init() = 0;
+  // Virtual bridge to the concrete (non-virtual) Process, for apps only known
+  // through AppBase — i.e. slot-loaded apps. Built-ins bypass this entirely:
+  // bind_to_slot() binds their concrete Process directly (no vtable in ISR).
+  virtual void ProcessV(IOFrame *ioframe) = 0;
   virtual size_t appdata_storage_size() const = 0;
   virtual size_t SaveAppData(util::StreamBufferWriter &) const = 0;
   virtual size_t RestoreAppData(util::StreamBufferReader &) = 0;
@@ -157,6 +161,7 @@ public: \
   virtual void HandleButtonEvent(const UI::Event &) final; \
   virtual void HandleEncoderEvent(const UI::Event &) final; \
   void Process(OC::IOFrame *ioframe); \
+  virtual void ProcessV(OC::IOFrame *ioframe) final { Process(ioframe); } \
   virtual void GetIOConfig(OC::IOConfig &) const final; \
   virtual void DrawDebugInfo() const final; \
   static constexpr size_t kAppDataStorageSize = s

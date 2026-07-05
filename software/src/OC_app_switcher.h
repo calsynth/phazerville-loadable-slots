@@ -91,70 +91,78 @@ RuntimeSlot bind_to_slot(AppType *app) {
   return slot;
 }
 
-// Quick helper variable template (Standard C++17 style) - to be used later
-//template <typename T> inline constexpr bool has_override_v = has_override<T>::value;
-
-
-template <typename Tuple, size_t... Is>
-std::array<RuntimeSlot, std::tuple_size<Tuple>::value> tuple_to_array(Tuple &tuple, util::index_sequence<Is...>) {
-    return std::array<RuntimeSlot, std::tuple_size<Tuple>::value>{ bind_to_slot(&std::get<Is>(tuple))... };
-}
-
-template <typename Tuple>
-std::array<RuntimeSlot, std::tuple_size<Tuple>::value> tuple_to_array(Tuple &tuple) {
-    return tuple_to_array(tuple, typename util::make_index_sequence<std::tuple_size<Tuple>::value>::type());
-}
-
-template <typename Empty, typename... Ts>
-class AppContainer {
-private:
-  using TupleType = std::tuple<Ts...>;
-  using ArrayType = std::array<RuntimeSlot, sizeof...(Ts)>;
-
-  TupleType instances_;
-  const ArrayType slots_ = tuple_to_array(instances_);
-
+// Runtime registry of full-screen apps.
+//
+// Phase 1 of the loadable-slots project: replaces the compile-time
+// AppContainer<...> tuple. Built-in apps are static instances registered at
+// startup (see apps/_config.h); later, flash slots will register factory-
+// created apps through the same interface.
+//
+// Entries are RuntimeSlots (upstream's vtable-avoiding dispatch binding):
+// built-ins bind their concrete type via bind_to_slot(&instance); apps only
+// known as AppBase* (e.g. slot-loaded) use the AppBase overload, which
+// dispatches through the virtual Process as before.
+class AppRegistry {
 public:
+  static constexpr size_t kMaxApps = 32;
 
-  static_assert(sizeof...(Ts) >= 1, "At least one app type required");
-
-  template <size_t N>
-  static constexpr uint16_t GetAppIDAtIndex() {
-    return std::tuple_element<N, TupleType>::type::kAppId;
+  // Returns false if full or an app with the same ID is already registered.
+  bool Register(const RuntimeSlot &slot) {
+    if (count_ >= kMaxApps || !slot.instance || FindAppByID(slot.id())) return false;
+    apps_[count_++] = slot;
+    return true;
   }
 
-  static constexpr size_t TotalAppDataStorageSize() {
-    return util::sum<size_t, AppStorageChunkSize<Ts>::value...>::value;
+  // For apps only known through the base class (slot-loaded): dispatch via
+  // the ProcessV virtual bridge, since Process itself is per-class and
+  // non-virtual (upstream 471f2db4).
+  bool Register(AppBase *app) {
+    if (!app) return false;
+    RuntimeSlot slot;
+    slot.instance = app;
+    slot.Process = [](void* data, IOFrame * ioframe) {
+      static_cast<AppBase*>(data)->ProcessV(ioframe);
+    };
+    slot.InitDefaults = [](void* data) {
+      static_cast<AppBase*>(data)->InitDefaults();
+    };
+    return Register(slot);
   }
 
-  static constexpr size_t kNumApps = sizeof...(Ts);
-
-  constexpr size_t num_apps() const {
-    return kNumApps;
+  bool RegisterAll(const RuntimeSlot *table, size_t n) {
+    bool ok = true;
+    for (size_t i = 0; i < n; ++i) ok = Register(table[i]) && ok;
+    return ok;
   }
 
-  inline const RuntimeSlot& operator[](size_t i) const {
-    return slots_[i < kNumApps ? i : 0];
+  size_t num_apps() const {
+    return count_;
+  }
+
+  inline const RuntimeSlot& operator [](size_t i) const {
+    return apps_[i < count_ ? i : 0];
   }
 
   template <typename T>
   void for_each(T op) {
-    std::for_each(std::begin(slots_), std::end(slots_), op);
+    for (size_t i = 0; i < count_; ++i) op(apps_[i]);
   }
 
   AppBase *FindAppByID(uint16_t id) const {
-    auto result =
-      std::find_if(std::begin(slots_), std::end(slots_),
-                   [&id](RuntimeSlot app) { return app.id() == id; });
-    return result != std::end(slots_) ? static_cast<AppBase*>(result->instance) : nullptr;
+    for (size_t i = 0; i < count_; ++i)
+      if (apps_[i].id() == id) return static_cast<AppBase *>(apps_[i].instance);
+    return nullptr;
   }
 
   size_t IndexOfAppByID(uint16_t id) const {
-    auto result =
-      std::find_if(std::begin(slots_), std::end(slots_),
-                   [&id](RuntimeSlot app) { return app.id() == id; });
-    return result != std::end(slots_) ? std::distance(std::begin(slots_), result) : num_apps();
+    for (size_t i = 0; i < count_; ++i)
+      if (apps_[i].id() == id) return i;
+    return count_;
   }
+
+private:
+  RuntimeSlot apps_[kMaxApps] = {};
+  size_t count_ = 0;
 };
 
 } // OC
