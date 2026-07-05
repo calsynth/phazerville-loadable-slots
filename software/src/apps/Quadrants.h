@@ -21,6 +21,32 @@
 
 #pragma once
 
+#include "HSUtils.h"
+#include "OC_DAC.h"
+#include "OC_core.h"
+#include "OC_digital_inputs.h"
+#include "OC_visualfx.h"
+#include "OC_apps.h"
+#include "OC_ui.h"
+
+#include "OC_patterns.h"
+#include "src/UI/ui_events.h"
+#include "src/drivers/FreqMeasure/OC_FreqMeasure.h"
+
+#include "HemisphereApplet.h"
+#include "HSApplication.h"
+#include "icons.h"
+#include "HSMIDI.h"
+#include "HSClockManager.h"
+
+#include "PackingUtils.h"
+#include "PhzConfig.h"
+
+#include "OC_app_switcher.h" // for QuadCapture_Render() dispatch (4-up capture)
+
+//#include "applets/_config.h"
+//#include "audio_applets/_config.h"
+
 // per bank file
 static constexpr int QUAD_PRESET_COUNT = 32;
 static constexpr int PRESET_FILE_REVISION = 1;
@@ -477,6 +503,64 @@ public:
         QueuePresetLoad(next_id);
     }
 
+    // External: step to the prev/next valid preset (dir -1/+1).
+    void ChangePreset(int dir) {
+      if (dir == 0) return;
+      int id = (preset_id < 0) ? 0 : preset_id;
+      for (int i = 0; i < QUAD_PRESET_COUNT; i++) {
+        id = (id + dir + QUAD_PRESET_COUNT) % QUAD_PRESET_COUNT;
+        if (isValidPreset(id)) { QueuePresetLoad(id); return; }
+      }
+    }
+
+    // External: enter/leave the Audio Setup view (so injected events drive the
+    // audio stack). Mirrors the device's X+Y combo / cancel behaviour.
+    void SetAudioSetup(bool on) {
+      view_state = on ? AUDIO_SETUP : APPLETS;
+    }
+
+    // --- External 4-up screen capture (see quad_capture.h) -------------------
+    // Renders all four live applets into a 128x128 (2048-byte) frame for an
+    // external USB display. Does NOT touch the live OLED framebuffer: it points
+    // the global `graphics` object at the caller's scratch buffer, draws, then
+    // releases it. Layout matches the host viewer's 2x2 grid:
+    //     top    1024 bytes (pages  0..7)  = applet 0 | applet 1  (NW | NE)
+    //     bottom 1024 bytes (pages  8..15) = applet 2 | applet 3  (SW | SE)
+    // Each applet already carries its own hemisphere (0..3); gfx_offset =
+    // (hemisphere & 1) * 64 places 0,2 on the left and 1,3 on the right, so the
+    // two pages only differ by which pair we ask to draw.
+    void RenderQuadCapture(uint8_t *frame) {
+        // Top page: applets 0 (NW) and 1 (NE)
+        graphics.Begin(frame, weegfx::CLEAR_FRAME_ENABLE);
+        active_applet[0]->BaseView();
+        active_applet[1]->BaseView();
+        graphics.End();
+
+        // Bottom page: applets 2 (SW) and 3 (SE)
+        graphics.Begin(frame + 1024, weegfx::CLEAR_FRAME_ENABLE);
+        active_applet[2]->BaseView();
+        active_applet[3]->BaseView();
+        // Match on-device convention: B-side applets (slots > 1) get inverted titles
+        gfxInvert(0, 0, 63, 10);
+        gfxInvert(64, 0, 63, 10);
+        graphics.End();
+    }
+
+    // Renders the audio DSP stack (list of audio applets in use) into a 128x64
+    // frame for external capture ('A'). Uses the same graphics-redirect trick.
+    void RenderAudioCapture(uint8_t *frame) {
+        graphics.Begin(frame, weegfx::CLEAR_FRAME_ENABLE);
+        audio_app.DrawMonitor();   // always-on stack view (not the auto-hiding menu)
+        graphics.End();
+    }
+
+    // Renders the MIDI map page into a 128x64 frame for external capture ('M').
+    void RenderMidiMapCapture(uint8_t *frame) {
+        graphics.Begin(frame, weegfx::CLEAR_FRAME_ENABLE);
+        DrawMidiMaps(0);
+        graphics.End();
+    }
+
     // does not modify the preset, only the current state
     void SetApplet(HEM_SIDE hemisphere, int index) {
         /*noInterrupts();*/
@@ -493,6 +577,13 @@ public:
     void ChangeApplet(HEM_SIDE h, int dir) {
         int index = HS::get_next_applet_index(next_applet_index[h], dir);
         next_applet_index[h] = index;
+    }
+
+    // External: change the applet loaded in a slot (0..3) to prev/next (dir -1/+1).
+    void ChangeAppletInSlot(int slot, int dir) {
+        if (slot < 0 || slot > 3) return;
+        ChangeApplet((HEM_SIDE)slot, dir);
+        SetApplet((HEM_SIDE)slot, next_applet_index[slot]);
     }
 
     void SendMIDIThru(const MIDIMessage &msg, uint8_t exclude_mask) {
@@ -1049,6 +1140,41 @@ public:
     void SwitchToSlot(HEM_SIDE h) {
       view_slot[h % 2] = h / 2;
       zoom_slot = h;
+    }
+
+    // For the external viewer: which slot each side's encoder is currently
+    // driving (left = 0/NW or 2/SW; right = 1/NE or 3/SE), the fullscreen slot
+    // (0..3) or -1, and the currently-loaded preset id (-1 = none).
+    void GetActiveSlots(int &left, int &right, int &full, int &preset) {
+      left  = view_slot[0] * 2;
+      right = view_slot[1] * 2 + 1;
+      full  = (view_state == APPLET_FULLSCREEN) ? (int)zoom_slot : -1;
+      preset = preset_id;
+    }
+
+    // Save the current state into preset slot id (persists the bank to flash),
+    // and make it the current preset.
+    void SavePresetSlot(int id) {
+      if (id < 0 || id >= QUAD_PRESET_COUNT) return;
+      StoreToPreset(id);
+      preset_id = id;
+    }
+
+    // Stream the current bank file (all presets) to the host as:
+    //   BANK <filename> <size>\n<hex bytes>\n
+    void StreamBankBackup() {
+      File f = PhzConfig::myfs.open(bank_filename, FILE_READ);
+      if (!f) { Serial.println("BANK ERR"); Serial.flush(); return; }
+      Serial.print("BANK "); Serial.print(bank_filename);
+      Serial.print(" "); Serial.println((uint32_t)f.size());
+      while (f.available()) {
+        uint8_t b = f.read();
+        if (b < 16) Serial.print("0");
+        Serial.print(b, HEX);
+      }
+      Serial.println();
+      Serial.flush();
+      f.close();
     }
 
     void ExitFullScreen() {
@@ -1723,6 +1849,104 @@ void QuadrantSysExHandler() {
   // TODO
 }
 
+// Bridge for the external 4-up capture (declared in quad_capture.h, used by
+// Main.cpp's serial handler). Lives here because it needs the AppQuadrants
+// definition to reach the live applet instances. Returns false (and renders
+// nothing) unless Quadrants is the currently-running app.
+static AppQuadrants *QuadCapture_CurrentApp() {
+  OC::AppBase *app = OC::app_switcher.current_app();
+  if (!app || app->id() != TWOCCS("QS")) return nullptr;
+  return static_cast<AppQuadrants *>(app);
+}
+
+bool QuadCapture_Render(uint8_t *frame2048) {
+  AppQuadrants *q = QuadCapture_CurrentApp();
+  if (!q) return false;
+  q->RenderQuadCapture(frame2048);
+  return true;
+}
+
+bool QuadCapture_RenderAudio(uint8_t *frame1024) {
+  AppQuadrants *q = QuadCapture_CurrentApp();
+  if (!q) return false;
+  q->RenderAudioCapture(frame1024);
+  return true;
+}
+
+bool QuadCapture_RenderMidi(uint8_t *frame1024) {
+  AppQuadrants *q = QuadCapture_CurrentApp();
+  if (!q) return false;
+  q->RenderMidiMapCapture(frame1024);
+  return true;
+}
+
+// Current L/R audio input peak levels (0..1) for the viewer's level graphs.
+bool QuadCapture_InputLevels(float &l, float &r) {
+  if (!QuadCapture_CurrentApp()) return false;
+  l = audio_app.InputPeak(0);
+  r = audio_app.InputPeak(1);
+  return true;
+}
+
+static int g_focused_slot = 0;   // last slot the viewer focused (for prev/next app)
+
+// Click-to-activate: bring slot (0..3) onto its side so its encoder drives it.
+bool QuadCapture_SwitchToSlot(int slot) {
+  AppQuadrants *q = QuadCapture_CurrentApp();
+  if (!q || slot < 0 || slot > 3) return false;
+  q->SwitchToSlot((HEM_SIDE)slot);
+  g_focused_slot = slot;
+  return true;
+}
+
+// Change the focused slot's applet to prev/next (dir -1/+1).
+bool QuadCapture_ChangeApplet(int dir) {
+  AppQuadrants *q = QuadCapture_CurrentApp();
+  if (!q) return false;
+  q->ChangeAppletInSlot(g_focused_slot, dir);
+  return true;
+}
+
+// Step to prev/next preset (dir -1/+1).
+bool QuadCapture_ChangePreset(int dir) {
+  AppQuadrants *q = QuadCapture_CurrentApp();
+  if (!q) return false;
+  q->ChangePreset(dir);
+  return true;
+}
+
+// Enter/leave the Audio Setup view.
+bool QuadCapture_SetAudioView(bool on) {
+  AppQuadrants *q = QuadCapture_CurrentApp();
+  if (!q) return false;
+  q->SetAudioSetup(on);
+  return true;
+}
+
+// Which slots are currently active + current preset (for the viewer).
+bool QuadCapture_ControlState(int &left, int &right, int &full, int &preset) {
+  AppQuadrants *q = QuadCapture_CurrentApp();
+  if (!q) return false;
+  q->GetActiveSlots(left, right, full, preset);
+  return true;
+}
+
+// Save current state into preset slot (0..31); persists the bank to flash.
+bool QuadCapture_SavePreset(int slot) {
+  AppQuadrants *q = QuadCapture_CurrentApp();
+  if (!q) return false;
+  q->SavePresetSlot(slot);
+  return true;
+}
+
+// Stream the whole bank file to the host for backup.
+bool QuadCapture_BackupBank() {
+  AppQuadrants *q = QuadCapture_CurrentApp();
+  if (!q) return false;
+  q->StreamBankBackup();
+  return true;
+}
+
 ////////////////////////////////////////////////////////////////////////////////
 //// O_C App Functions
 ////////////////////////////////////////////////////////////////////////////////
@@ -1887,7 +2111,6 @@ void AppQuadrants::HandleButtonEvent(const UI::Event &event) {
           config_cursor = MIDIMAP1 + mview;
         } else if (event.control == OC::CONTROL_BUTTON_Z) {
           frame.MIDIState.mapping[mview].AutoLearn();
-          frame.MIDIState.UpdateMidiChannelFilter();
         } else {
           HS::midi_edit = 0;
           HS::popup_tick = 0;
