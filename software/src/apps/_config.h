@@ -34,6 +34,7 @@ namespace menu = OC::menu;
 #endif
 // #include "apps/Passencore.h"
 #include "apps/CaptainMIDI.h"
+#include "apps/DataStream.h"
 #include "apps/TheDarkestTimeline.h"
 #include "apps/Enigma.h"
 #ifdef ENABLE_APP_NEURAL_NETWORK
@@ -77,6 +78,7 @@ static AppContainer<void // this space intentionally left blank
 #ifdef ENABLE_APP_MIDI
   , AppCaptainMIDI
 #endif
+  , AppDataStream
 #ifdef ENABLE_APP_DARKEST_TIMELINE
   , TheDarkestTimeline
 #endif

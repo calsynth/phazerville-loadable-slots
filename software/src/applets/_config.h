@@ -27,6 +27,7 @@ using namespace HS;
 #include "BitBeat.h"
 #include "Cumulus.h"
 #include "CVRecV2.h"
+#include "DataStrm.h"
 #include "Calculate.h"
 #include "TruthCat3.h"
 #include "TruthCat4.h"
@@ -209,6 +210,7 @@ constexpr Registry reg = Registry<HemisphereApplet, HS::APPLET_SLOTS
     , DeclareApplet<MarkovPerc, 94, CAT_OTHER>
     , DeclareApplet<hMIDIIn, 150, CAT_MIDI>
     , DeclareApplet<hMIDIOut, 27, CAT_MIDI>
+    , DeclareApplet<DataStrm, 151, CAT_MIDI>
 #ifdef PEWPEWPEW
     , DeclareApplet<MultiScale, 73, CAT_QUANTIZER>
 #endif
