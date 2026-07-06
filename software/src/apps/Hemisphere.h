@@ -315,9 +315,9 @@ public:
         for (int h = 0; h < 2; h++)
         {
             int index = my_applet[h];
-            if (hem_active_preset->GetAppletId(HEM_SIDE(h)) != appletIds[index])
+            if (hem_active_preset->GetAppletId(HEM_SIDE(h)) != HS::get_applet_id(index))
                 doSave = 1;
-            hem_active_preset->SetAppletId(HEM_SIDE(h), appletIds[index]);
+            hem_active_preset->SetAppletId(HEM_SIDE(h), HS::get_applet_id(index));
 
             uint64_t data = HS::get_applet(index, h)->OnDataRequest();
             if (data != applet_data[h]) doSave = 1;
@@ -436,7 +436,7 @@ public:
         for (size_t h = 0; h < 2; h++)
         {
             int index = my_applet[h];
-            Pack(data, PackLocation{h*8,8}, appletIds[index]);
+            Pack(data, PackLocation{h*8,8}, HS::get_applet_id(index));
 
             // applet data
             applet_data[h] = HS::get_applet(index, h)->OnDataRequest();

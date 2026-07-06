@@ -259,7 +259,7 @@ public:
         for (size_t h = 0; h < APPLET_SLOTS; h++)
         {
             int index = active_applet_index[h];
-            Pack(data, PackLocation{h*8,8}, HS::appletIds[index]);
+            Pack(data, PackLocation{h*8,8}, HS::get_applet_id(index));
 
             // applet data
             applet_data[h] = HS::get_applet(index, HEM_SIDE(h))->OnDataRequest();

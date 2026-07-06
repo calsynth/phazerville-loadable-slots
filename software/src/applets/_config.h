@@ -302,6 +302,10 @@ namespace HS {
     return applet_registry.getIcon(index);
   }
 
+  RegID get_applet_id(const int index) {
+    return applet_registry.getId(index);
+  }
+
   int get_applet_index_by_id(const RegID id) {
     const int index = applet_registry.Find(id);
     return index < 0 ? 0 : index; // same not-found fallback as before
