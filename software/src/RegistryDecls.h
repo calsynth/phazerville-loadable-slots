@@ -15,11 +15,15 @@
 constexpr size_t HEM_MAX_APPLET_COUNT = 128;
 
 using HemAppletRegistry =
-  RuntimeRegistry<HemisphereApplet, HEM_MAX_APPLET_COUNT, HS::APPLET_SLOTS>;
+  RuntimeRegistry<HS::HemisphereApplet, HEM_MAX_APPLET_COUNT, HS::APPLET_SLOTS>;
 
 extern HemAppletRegistry applet_registry;
 
 #ifdef ARDUINO_TEENSY41
+// HemisphereAudioApplet.h (like much of the Hemisphere code) references
+// HS:: names unqualified and historically relied on a using-directive from
+// applets/_config.h; provide it for standalone includers (slot scanner).
+using namespace HS;
 #include "HemisphereAudioApplet.h"
 
 // Capacity for built-in plus slot-loaded audio applets.
