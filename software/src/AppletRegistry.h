@@ -29,9 +29,12 @@ struct AppletDescriptor {
     T::applet_icon_(), +[]() -> HemisphereApplet* { return new T(); } }
 
 // Audio applets identify themselves by name hash (see applet_id()).
+// NOTE: no applet_icon_ reference — not all audio applets declare an icon
+// (the base-class default is used), and the audio UI takes names/icons from
+// instances, never from the registry.
 #define DECLARE_AUDIO_APPLET(T) \
   AppletDescriptor<HemisphereAudioApplet>{ strhash(T::applet_name_()), 0, \
-    T::applet_name_(), T::applet_icon_(), \
+    T::applet_name_(), ZAP_ICON, \
     +[]() -> HemisphereAudioApplet* { return new T(); } }
 
 // Runtime registry: a bounded table of descriptors plus lazily created
