@@ -4,6 +4,8 @@
 #include "dsputils.h"
 #include "Audio/effect_reverb_schroeder.h"
 #include <AudioStream.h>
+#include <effect_freeverb.h> // AudioEffectFreeverb (was implicitly provided
+                             // by include order before RegistryDecls.h)
 
 enum AudioChannels : uint8_t {
   NONE,
