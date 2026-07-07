@@ -46,8 +46,9 @@
 #ifdef ARDUINO_TEENSY41
 #include "slots/pz_loader.h" // loadable-slots USB loader ("PhZ!" escape)
 // BISECT: NO_LOADER gates the serial-switch hooks; NO_POLL gates the
-// unconditional per-loop LoaderPoll() call. EXPERIMENT 3: poll ON, rest OFF.
-#define PZ_BISECT_NO_LOADER 1
+// unconditional per-loop LoaderPoll() call. EXPERIMENT 4: everything ON
+// (identical to the original failing build) to confirm reproducibility.
+#define PZ_BISECT_NO_LOADER 0
 #define PZ_BISECT_NO_POLL 0
 #endif
 #include "src/drivers/ADC/OC_util_ADC.h"
