@@ -130,11 +130,35 @@ def build(args):
     link_cmd = [gxx, "-o", elf, obj,
                 "-nostdlib", "-nostartfiles", "-nodefaultlibs",
                 f"-Wl,--just-symbols={firmware_elf}",
+                "-Wl,--no-demangle",  # mangled names for --collect
                 "-Wl,-T," + ldscript]
     if args.rwx_warn_flag:
         link_cmd.append("-Wl,--no-warn-rwx-segments")
     link_cmd += [f for f in flags if f.startswith("-m")]
-    run(link_cmd)
+    print("+ " + " ".join(link_cmd))
+    r = subprocess.run(link_cmd, capture_output=True, text=True)
+    sys.stderr.write(r.stderr)
+    if r.returncode != 0:
+        undef = sorted(set(re.findall(r"undefined reference to `([^']+)'",
+                                      r.stderr)))
+        if undef and args.collect:
+            keep = os.path.join(HERE, "core_keep.ld")
+            text = open(keep).read()
+            missing = [s for s in undef if s not in text]
+            if missing:
+                text = text.rstrip().rstrip(")").rstrip()
+                text += "\n" + "\n".join("  " + s for s in missing) + "\n)\n"
+                open(keep, "w").write(text)
+            print(f"\n--collect: added {len(missing)} symbol(s) to "
+                  f"core_keep.ld. Now rebuild + reflash the core "
+                  f"(pio run -e {args.env} -t upload), then rerun this "
+                  f"script.")
+        elif undef:
+            print("\nundefined core symbols (rerun with --collect to add "
+                  "them to core_keep.ld):")
+            for s in undef:
+                print("  " + s)
+        sys.exit("link failed")
 
     # 4. binary + header patch
     run([objcopy, "-O", "binary", elf, binf])
@@ -169,6 +193,8 @@ def main():
                     help="the 'software' directory (default: cwd)")
     ap.add_argument("--refresh-flags", action="store_true",
                     help="re-harvest compiler flags from pio")
+    ap.add_argument("--collect", action="store_true",
+                    help="append undefined core symbols to core_keep.ld")
     ap.add_argument("--rwx-warn-flag", action="store_true",
                     help="pass --no-warn-rwx-segments to newer linkers")
     args = ap.parse_args()

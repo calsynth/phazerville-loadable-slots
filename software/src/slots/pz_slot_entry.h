@@ -18,8 +18,7 @@ extern "C" {
 #define PZ_SLOT_HEADER_(clazz, base_type, type_enum, name_str, id_expr, cats, icon_ptr) \
   extern "C" base_type* pz_factory();                                     \
   extern "C" base_type* pz_factory() { return new clazz(); }              \
-  extern const PZ::PzSlotHeader pz_slot_header                            \
-    __attribute__((section(".pz_header"), used, aligned(4)));             \
+  __attribute__((section(".pz_header"), used, aligned(4)))                \
   const PZ::PzSlotHeader pz_slot_header = {                               \
     PZ::PZ_MAGIC,                                                         \
     PZ::PZ_HEADER_VERSION,                                                \
