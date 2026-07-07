@@ -16,7 +16,7 @@ namespace PZ {
 
 static constexpr uint32_t SECTOR = 4096;
 
-bool range_in_slots(uint32_t addr, uint32_t len) {
+FLASHMEM bool range_in_slots(uint32_t addr, uint32_t len) {
   if (len == 0) return false;
   const uint32_t end = addr + len - 1;
   if (end < addr) return false; // overflow
@@ -33,7 +33,7 @@ bool range_in_slots(uint32_t addr, uint32_t len) {
   return false;
 }
 
-bool flash_erase_range(uint32_t addr, uint32_t len) {
+FLASHMEM bool flash_erase_range(uint32_t addr, uint32_t len) {
   if ((addr & (SECTOR - 1)) != 0) return false;
   if (!range_in_slots(addr, len)) return false;
   const uint32_t sectors = (len + SECTOR - 1) / SECTOR;
@@ -43,7 +43,7 @@ bool flash_erase_range(uint32_t addr, uint32_t len) {
   return true;
 }
 
-bool flash_write(uint32_t addr, const void* data, uint32_t len) {
+FLASHMEM bool flash_write(uint32_t addr, const void* data, uint32_t len) {
   if (!range_in_slots(addr, len)) return false;
   // Chunk to 256-byte flash pages so each IRQ-off window stays short and
   // we never rely on the primitive's own page handling for long runs.

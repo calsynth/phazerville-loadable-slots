@@ -141,7 +141,9 @@ using namespace HS;
 
 #include "RegistryDecls.h"
 
-HemAppletRegistry applet_registry;
+// In OCRAM: ~4.5 KB that must not eat DTCM stack space. Not zeroed at
+// startup (DMAMEM semantics) — the registrar below Reset()s it first.
+DMAMEM HemAppletRegistry applet_registry;
 
 static const AppletDescriptor<HemisphereApplet> builtin_applets[] = {
 
@@ -272,9 +274,11 @@ static const AppletDescriptor<HemisphereApplet> builtin_applets[] = {
 // Populate the registry before anything uses it. This file is included ahead
 // of apps/_config.h in OC_apps.cpp, so within-TU static initialization order
 // guarantees the registry is ready before any app constructors run.
-static const bool builtin_applets_registered __attribute__((unused)) =
-    applet_registry.RegisterAll(builtin_applets,
-                                sizeof(builtin_applets) / sizeof(builtin_applets[0]));
+static const bool builtin_applets_registered __attribute__((unused)) = [] {
+    applet_registry.Reset(); // DMAMEM is not zero-initialized
+    return applet_registry.RegisterAll(
+        builtin_applets, sizeof(builtin_applets) / sizeof(builtin_applets[0]));
+}();
 
 // Runtime count of available applets (was a compile-time constant before the
 // loadable-slots refactor; same name so call sites are unchanged).

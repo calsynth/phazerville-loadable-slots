@@ -10,7 +10,7 @@
 
 namespace PZ {
 
-static PzSlotState validate_header(const PzSlotHeader* h, const Bank* bank) {
+FLASHMEM static PzSlotState validate_header(const PzSlotHeader* h, const Bank* bank) {
   if (h->magic != PZ_MAGIC) return SLOT_EMPTY;
   if (crc32(h, offsetof(PzSlotHeader, header_crc32)) != h->header_crc32)
     return SLOT_INVALID;
@@ -25,7 +25,7 @@ static PzSlotState validate_header(const PzSlotHeader* h, const Bank* bank) {
   return SLOT_OK;
 }
 
-PzSlotState ValidateSlot(uint16_t slot) {
+FLASHMEM PzSlotState ValidateSlot(uint16_t slot) {
   const Bank* bank = bank_for_slot(slot);
   if (!bank) return SLOT_INVALID;
   const PzSlotHeader* h = (const PzSlotHeader*)(uintptr_t)slot_address(slot);
@@ -36,7 +36,7 @@ PzSlotState ValidateSlot(uint16_t slot) {
   return SLOT_OK;
 }
 
-PzSlotState SlotState(uint16_t slot, const PzSlotHeader** header_out) {
+FLASHMEM PzSlotState SlotState(uint16_t slot, const PzSlotHeader** header_out) {
   PzSlotState s = ValidateSlot(slot);
   if (header_out)
     *header_out = (s == SLOT_EMPTY || s == SLOT_INVALID)
@@ -44,7 +44,7 @@ PzSlotState SlotState(uint16_t slot, const PzSlotHeader** header_out) {
   return s;
 }
 
-static void run_init_array(const PzSlotHeader* h) {
+FLASHMEM static void run_init_array(const PzSlotHeader* h) {
   typedef void (*InitFn)();
   uint32_t p = h->init_array_start;
   const uint32_t end = h->init_array_end;
@@ -55,7 +55,7 @@ static void run_init_array(const PzSlotHeader* h) {
   }
 }
 
-PzSlotState RegisterSlot(uint16_t slot, bool* already_registered) {
+FLASHMEM PzSlotState RegisterSlot(uint16_t slot, bool* already_registered) {
   if (already_registered) *already_registered = false;
 
   PzSlotState s = ValidateSlot(slot);
@@ -114,7 +114,7 @@ PzSlotState RegisterSlot(uint16_t slot, bool* already_registered) {
   return SLOT_OK;
 }
 
-int ScanSlots() {
+FLASHMEM int ScanSlots() {
   int registered = 0;
   for (size_t i = 0; i < NUM_BANKS; ++i) {
     for (uint16_t s = banks[i].first_slot;

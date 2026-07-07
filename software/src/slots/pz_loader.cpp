@@ -23,7 +23,7 @@ static RxState rx_state = RX_SYNC;
 static uint16_t rx_len = 0;       // cmd + payload length
 static uint16_t rx_got = 0;
 // body = cmd + payload + crc32; DATA is the largest frame
-static uint8_t rx_buf[1 + 2 + PZ_DATA_CHUNK + 4 + 16];
+static DMAMEM uint8_t rx_buf[1 + 2 + PZ_DATA_CHUNK + 4 + 16];
 
 // transfer session (BEGIN_SLOT .. END_SLOT)
 static bool xfer_open = false;
@@ -36,7 +36,7 @@ static bool session_wrote = false;  // any slot rewritten this session?
 
 // ------------------------------------------------------------ responses --
 
-static void send_frame(uint8_t cmd, const uint8_t* payload, uint16_t n) {
+FLASHMEM static void send_frame(uint8_t cmd, const uint8_t* payload, uint16_t n) {
   const uint16_t len = 1 + n;
   Serial.write(0xA5);
   Serial.write(len & 0xFF);
@@ -54,7 +54,7 @@ static void send_frame(uint8_t cmd, const uint8_t* payload, uint16_t n) {
   Serial.flush();
 }
 
-static void send_status(uint8_t cmd, uint8_t status) {
+FLASHMEM static void send_status(uint8_t cmd, uint8_t status) {
   send_frame(cmd | 0x80, &status, 1);
 }
 
@@ -72,7 +72,7 @@ static uint32_t get32(const uint8_t* p) {
 
 // ------------------------------------------------------------- handlers --
 
-static void handle_hello() {
+FLASHMEM static void handle_hello() {
   // status, core_version, protocol_version, header_size,
   // bank_count, banks[]{first,count,base,slot_size,type_min,type_max}, name[16]
   uint8_t buf[1 + 4 + 4 + 2 + 1 + NUM_BANKS * 16 + 16];
@@ -96,7 +96,7 @@ static void handle_hello() {
   send_frame(CMD_HELLO | 0x80, buf, p - buf);
 }
 
-static void handle_inventory() {
+FLASHMEM static void handle_inventory() {
   // Two passes: count occupied slots, then stream records.
   struct Rec { uint16_t slot; const PzSlotHeader* h; PzSlotState st; };
   uint16_t count = 0;
@@ -147,7 +147,7 @@ static void handle_inventory() {
   Serial.flush();
 }
 
-static void handle_begin(const uint8_t* p, uint16_t n) {
+FLASHMEM static void handle_begin(const uint8_t* p, uint16_t n) {
   if (n != 10) { send_status(CMD_BEGIN_SLOT, ST_BAD_FRAME); return; }
   if (xfer_open) { send_status(CMD_BEGIN_SLOT, ST_BAD_STATE); return; }
   const uint16_t slot = get16(p);
@@ -177,7 +177,7 @@ static void handle_begin(const uint8_t* p, uint16_t n) {
   send_status(CMD_BEGIN_SLOT, ST_OK);
 }
 
-static void abort_xfer() {
+FLASHMEM static void abort_xfer() {
   if (xfer_open) {
     // kill the (partial) header so the slot scans as empty
     // (sector is already erased unless the first chunk arrived; either way
@@ -187,7 +187,7 @@ static void abort_xfer() {
   }
 }
 
-static void handle_data(const uint8_t* p, uint16_t n) {
+FLASHMEM static void handle_data(const uint8_t* p, uint16_t n) {
   if (!xfer_open) { send_status(CMD_DATA, ST_BAD_STATE); return; }
   if (n < 3) { send_status(CMD_DATA, ST_BAD_FRAME); return; }
   const uint16_t seq = get16(p);
@@ -205,7 +205,7 @@ static void handle_data(const uint8_t* p, uint16_t n) {
   send_status(CMD_DATA, ST_OK);
 }
 
-static void handle_end() {
+FLASHMEM static void handle_end() {
   if (!xfer_open) { send_status(CMD_END_SLOT, ST_BAD_STATE); return; }
   const uint16_t slot = xfer_slot;
   const uint32_t total = xfer_offset;
@@ -243,7 +243,7 @@ static void handle_end() {
   send_frame(CMD_END_SLOT | 0x80, resp, 3);
 }
 
-static void handle_erase(const uint8_t* p, uint16_t n) {
+FLASHMEM static void handle_erase(const uint8_t* p, uint16_t n) {
   if (n != 2) { send_status(CMD_ERASE_SLOT, ST_BAD_FRAME); return; }
   if (xfer_open) { send_status(CMD_ERASE_SLOT, ST_BAD_STATE); return; }
   const uint16_t slot = get16(p);
@@ -259,7 +259,7 @@ static void handle_erase(const uint8_t* p, uint16_t n) {
   send_status(CMD_ERASE_SLOT, ok ? ST_OK : ST_FLASH_ERR);
 }
 
-static void handle_commit() {
+FLASHMEM static void handle_commit() {
   // Newly written slots were registered live at END_SLOT. resp[1] tells the
   // host whether a reboot is recommended: v1 policy is to recommend one
   // after any erase (stale descriptors survive until reboot); END_SLOT
@@ -268,13 +268,13 @@ static void handle_commit() {
   send_frame(CMD_COMMIT | 0x80, resp, 2);
 }
 
-static void loader_exit() {
+FLASHMEM static void loader_exit() {
   abort_xfer();
   active = false;
   rx_state = RX_SYNC;
 }
 
-static void handle_frame(const uint8_t* body, uint16_t body_len) {
+FLASHMEM static void handle_frame(const uint8_t* body, uint16_t body_len) {
   const uint8_t cmd = body[0];
   const uint8_t* payload = body + 1;
   const uint16_t n = body_len - 1;
@@ -306,7 +306,7 @@ static void handle_frame(const uint8_t* body, uint16_t body_len) {
 
 bool LoaderActive() { return active; }
 
-bool LoaderEscape() {
+FLASHMEM bool LoaderEscape() {
   // 'P' already consumed; expect "hZ!" within a short window.
   const char* rest = "hZ!";
   for (int i = 0; i < 3; ++i) {
@@ -322,7 +322,7 @@ bool LoaderEscape() {
   return true;
 }
 
-void LoaderPoll() {
+FLASHMEM void LoaderPoll() {
   if (!active) return;
 
   if (idle_ms > IDLE_TIMEOUT_MS) {
