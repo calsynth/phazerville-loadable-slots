@@ -45,8 +45,10 @@
 #include "quad_capture_midi.h" // same capture over USB-MIDI SysEx (for iPad/iOS)
 #ifdef ARDUINO_TEENSY41
 #include "slots/pz_loader.h" // loadable-slots USB loader ("PhZ!" escape)
-// BISECT EXPERIMENT 1: set to 1 to compile out all loader hooks in loop()
+// BISECT: NO_LOADER gates the serial-switch hooks; NO_POLL gates the
+// unconditional per-loop LoaderPoll() call. EXPERIMENT 3: poll ON, rest OFF.
 #define PZ_BISECT_NO_LOADER 1
+#define PZ_BISECT_NO_POLL 0
 #endif
 #include "src/drivers/ADC/OC_util_ADC.h"
 #include "util/util_debugpins.h"
@@ -498,7 +500,7 @@ void FASTRUN loop() {
     MTP.loop();
 #endif
 
-#if defined(ARDUINO_TEENSY41) && !PZ_BISECT_NO_LOADER
+#if defined(ARDUINO_TEENSY41) && !PZ_BISECT_NO_POLL
     // Loadable-slots loader: while active it owns the serial stream and the
     // capture byte-commands below are suspended.
     PZ::LoaderPoll();
