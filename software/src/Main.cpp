@@ -45,11 +45,6 @@
 #include "quad_capture_midi.h" // same capture over USB-MIDI SysEx (for iPad/iOS)
 #ifdef ARDUINO_TEENSY41
 #include "slots/pz_loader.h" // loadable-slots USB loader ("PhZ!" escape)
-// BISECT: NO_LOADER gates the serial-switch hooks; NO_POLL gates the
-// unconditional per-loop LoaderPoll() call. EXPERIMENT 4: everything ON
-// (identical to the original failing build) to confirm reproducibility.
-#define PZ_BISECT_NO_LOADER 0
-#define PZ_BISECT_NO_POLL 0
 #endif
 #include "src/drivers/ADC/OC_util_ADC.h"
 #include "util/util_debugpins.h"
@@ -501,7 +496,7 @@ void FASTRUN loop() {
     MTP.loop();
 #endif
 
-#if defined(ARDUINO_TEENSY41) && !PZ_BISECT_NO_POLL
+#ifdef ARDUINO_TEENSY41
     // Loadable-slots loader: while active it owns the serial stream and the
     // capture byte-commands below are suspended.
     PZ::LoaderPoll();
@@ -511,7 +506,7 @@ void FASTRUN loop() {
     static elapsedMicros cap_send_time = 0;
     // check for request from PC to capture the screen
     if (
-#if defined(ARDUINO_TEENSY41) && !PZ_BISECT_NO_LOADER
+#ifdef ARDUINO_TEENSY41
         !PZ::LoaderActive() &&
 #endif
         Serial && Serial.available() > 0) {
@@ -519,7 +514,7 @@ void FASTRUN loop() {
       do {
         int cmd = Serial.read();
         switch (cmd) {
-#if defined(ARDUINO_TEENSY41) && !PZ_BISECT_NO_LOADER
+#ifdef ARDUINO_TEENSY41
           case 'P':
             // Possible loader escape "PhZ!"; if it completes, hand the
             // stream to the loader. Otherwise treat like any other byte
@@ -663,11 +658,11 @@ void FASTRUN loop() {
             break;
         }
       } while (Serial.available() > 0
-#if defined(ARDUINO_TEENSY41) && !PZ_BISECT_NO_LOADER
+#ifdef ARDUINO_TEENSY41
                && !PZ::LoaderActive() // stop eating the loader's first frame
 #endif
               );
-#if defined(ARDUINO_TEENSY41) && !PZ_BISECT_NO_LOADER
+#ifdef ARDUINO_TEENSY41
       if (PZ::LoaderActive()) capreq = false;
 #endif
       if (capreq) {
