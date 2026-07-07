@@ -352,7 +352,10 @@ void AppSwitcher::Init(bool reset_settings) {
 
   APPS_SERIAL_PRINTLN("Init");
 
-#ifdef ARDUINO_TEENSY41
+#if defined(ARDUINO_TEENSY41) && !defined(PZ_BISECT_NO_SCAN)
+#define PZ_BISECT_NO_SCAN 1 // BISECT EXPERIMENT 1: slot scan disabled
+#endif
+#if defined(ARDUINO_TEENSY41) && !PZ_BISECT_NO_SCAN
   // Loadable slots: register any valid flash-slot applets/apps before the
   // registries are consulted (applet count, preset restore, app lookup).
   PZ::ScanSlots();
