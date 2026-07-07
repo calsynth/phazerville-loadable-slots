@@ -173,7 +173,9 @@ public:
         }
       }
     }
-    void View() {
+    // Drawing runs in loop context; flash-resident to save ITCM
+    // (loadable-slots RAM1 diet).
+    FLASHMEM void View() {
       if (OC::CORE::ticks - view_tick > 1000) {
         slide_anim = SLIDEOUT_TIME;
       }

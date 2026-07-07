@@ -223,6 +223,9 @@ void BootMenu() {
 }
 #endif
 
+// Runs once; keep it out of ITCM (loadable-slots RAM1 diet: the core API
+// keep-list adds out-of-line code, so cold functions move to flash).
+FLASHMEM
 void setup() {
   delay(50);
   Serial.begin(9600);
