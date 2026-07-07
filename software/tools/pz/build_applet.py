@@ -86,7 +86,10 @@ def build(args):
     objcopy = os.path.join(tooldir, "arm-none-eabi-objcopy")
     gxx = cxx  # link through the driver
 
-    flags = [f for f in ide.get("cxx_flags", "").split()
+    raw_flags = ide.get("cxx_flags", [])
+    if isinstance(raw_flags, str):
+        raw_flags = raw_flags.split()
+    flags = [f for f in raw_flags
              if f not in DROP_FLAGS and not f.startswith(DROP_PREFIXES)]
     defines = [f"-D{d}" for d in ide.get("defines", [])]
     inc = ide.get("includes", {})
