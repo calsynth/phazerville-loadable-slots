@@ -353,7 +353,7 @@ void AppSwitcher::Init(bool reset_settings) {
   APPS_SERIAL_PRINTLN("Init");
 
 #if defined(ARDUINO_TEENSY41) && !defined(PZ_BISECT_NO_SCAN)
-#define PZ_BISECT_NO_SCAN 0 // BISECT EXPERIMENT 2: slot scan RE-ENABLED
+#define PZ_BISECT_NO_SCAN 0 // BISECT EXPERIMENT 4: everything enabled
 #endif
 #if defined(ARDUINO_TEENSY41) && !PZ_BISECT_NO_SCAN
   // Loadable slots: register any valid flash-slot applets/apps before the
