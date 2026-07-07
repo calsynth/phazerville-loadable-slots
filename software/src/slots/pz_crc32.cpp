@@ -1,3 +1,4 @@
+#include <Arduino.h> // FLASHMEM
 #include "pz_slot_format.h"
 
 namespace PZ {
@@ -10,7 +11,7 @@ static const uint32_t kCrcNibble[16] = {
   0x9B64C2B0, 0x86D3D2D4, 0xA00AE278, 0xBDBDF21C,
 };
 
-uint32_t crc32_update(uint32_t crc, const void* data, uint32_t len) {
+FLASHMEM uint32_t crc32_update(uint32_t crc, const void* data, uint32_t len) {
   const uint8_t* p = (const uint8_t*)data;
   while (len--) {
     crc ^= *p++;
@@ -20,7 +21,7 @@ uint32_t crc32_update(uint32_t crc, const void* data, uint32_t len) {
   return crc;
 }
 
-uint32_t crc32(const void* data, uint32_t len, uint32_t seed) {
+FLASHMEM uint32_t crc32(const void* data, uint32_t len, uint32_t seed) {
   return crc32_update(seed, data, len) ^ 0xFFFFFFFFu;
 }
 

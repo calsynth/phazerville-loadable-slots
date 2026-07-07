@@ -66,8 +66,10 @@ Factory<AudioEffectDynamics, 20> HemisphereAudioApplet::compressor_factory;
 static_assert(AUDIO_INSTANCE_LANES == NUM_SLOTS * 2,
               "AUDIO_INSTANCE_LANES must be 2 lanes per audio slot");
 
-AudioAppletRegistry mono_applets;
-AudioAppletRegistry stereo_applets;
+// In OCRAM: ~7.5 KB combined that must not eat DTCM stack space. Not zeroed
+// at startup (DMAMEM semantics) — the registrars below Reset() them first.
+DMAMEM AudioAppletRegistry mono_applets;
+DMAMEM AudioAppletRegistry stereo_applets;
 
 // TODO: categories
 // NOTE: order matters — mirrors upstream v2.0.1 exactly. Index 0 (Passthru)
@@ -127,12 +129,16 @@ static const AppletDescriptor<HemisphereAudioApplet> builtin_stereo_applets[] = 
 #endif
 };
 
-static const bool mono_applets_registered __attribute__((unused)) =
-  mono_applets.RegisterAll(builtin_mono_applets,
+static const bool mono_applets_registered __attribute__((unused)) = [] {
+  mono_applets.Reset(); // DMAMEM is not zero-initialized
+  return mono_applets.RegisterAll(builtin_mono_applets,
     sizeof(builtin_mono_applets) / sizeof(builtin_mono_applets[0]));
-static const bool stereo_applets_registered __attribute__((unused)) =
-  stereo_applets.RegisterAll(builtin_stereo_applets,
+}();
+static const bool stereo_applets_registered __attribute__((unused)) = [] {
+  stereo_applets.Reset(); // DMAMEM is not zero-initialized
+  return stereo_applets.RegisterAll(builtin_stereo_applets,
     sizeof(builtin_stereo_applets) / sizeof(builtin_stereo_applets[0]));
+}();
 
 /*DMAMEM std::tuple<*/
 /*  PassthruApplet<MONO>,*/

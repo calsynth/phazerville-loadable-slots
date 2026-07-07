@@ -60,6 +60,17 @@ class RuntimeRegistry {
 public:
     using Descriptor = AppletDescriptor<T>;
 
+    // Registries live in OCRAM (DMAMEM) to keep DTCM free for the stack.
+    // DMAMEM is NOT zero-initialized by the Teensy 4 startup code, so Reset()
+    // must be called before the first Register() (the registrars in the
+    // _config.h files do this).
+    void Reset() {
+        count_ = 0;
+        for (size_t s = 0; s < Slots; ++s)
+            for (size_t i = 0; i < MaxCount; ++i)
+                instances_[s][i] = nullptr;
+    }
+
     size_t count() const { return count_; }
 
     // Returns false if the table is full or the ID is already taken.
