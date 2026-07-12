@@ -41,8 +41,10 @@
 #include "OC_ui.h"
 #include "OC_options.h"
 #include "src/drivers/display.h"
+#ifdef QUAD_CAPTURE
 #include "quad_capture.h" // 4-up Quadrants screen capture ('Q' command)
 #include "quad_capture_midi.h" // same capture over USB-MIDI SysEx (for iPad/iOS)
+#endif
 #ifdef ARDUINO_TEENSY41
 #include "slots/pz_loader.h" // loadable-slots USB loader ("PhZ!" escape)
 #endif
@@ -387,13 +389,16 @@ void setup() {
 
   OC::app_switcher.current_app()->DispatchAppEvent(OC::APP_EVENT_RESUME);
 
+#ifdef QUAD_CAPTURE
   QuadMidi::begin();   // register the SysEx capture handler (iPad/USB-MIDI path)
+#endif
 
   SERIAL_PRINTLN("[End of setup()]");
 }
 
 /*  ---------    main loop  --------  */
 
+#ifdef QUAD_CAPTURE
 // Remote control from the web/desktop viewer. A '~' byte over serial is followed
 // by one selector byte that maps to a button click or an encoder detent.
 static void RemoteControl(int sel) {
@@ -421,6 +426,7 @@ static void RemoteControl(int sel) {
     default: break;
   }
 }
+#endif // QUAD_CAPTURE
 
 void FASTRUN loop() {
   using namespace OC;
@@ -602,6 +608,7 @@ void FASTRUN loop() {
             // simulate Right Encoder turn
             break;
 #endif
+#ifdef QUAD_CAPTURE
           case 'Q':
             // 4-up Quadrants capture: render all four applets into a 128x128
             // frame and stream it below. Falls through to nothing if Quadrants
@@ -616,6 +623,33 @@ void FASTRUN loop() {
             // MIDI map page (128x64) for the external viewer.
             QuadCapture::requestMidi();
             break;
+          case 'O': {
+            // Oscilloscope: 'O' <slot 'A'|'B'> <src> <win '0'-'3'>. src:
+            // '1'-'8' CV out, 'a'-'h' CV in, 't'-'w' trig in, 'L'/'R' audio out.
+            // Streams a 512-byte snapshot (256 big-endian int16 samples) of
+            // that slot's ring via the chunked hex sender below.
+            char b[3];
+            int n = 0;
+            uint32_t t0 = millis();
+            while (n < 3 && (millis() - t0) < 8) {
+              if (Serial.available()) b[n++] = Serial.read();
+            }
+            if (n == 3) {
+              if (b[1] == '?') {
+                // diagnostic state line (protocol version, crash flag, live values)
+                QuadCapture_ScopeDebug();
+              } else if (b[1] == '!') {
+                // dump + clear the CrashReport from the last hard fault, if any
+                if (CrashReport) Serial.print(CrashReport);
+                else Serial.println("NOCRASH");
+                Serial.println("ENDCRASH");
+                Serial.flush();
+              } else {
+                QuadCapture::requestScope(b[0], b[1], b[2]);
+              }
+            }
+            break;
+          }
           case '~': {
             // Remote control: the next byte selects a button/encoder to inject.
             uint32_t t0 = millis();
@@ -656,6 +690,7 @@ void FASTRUN loop() {
             }
             break;
           }
+#endif // QUAD_CAPTURE
           default:
             capreq = true;
             break;
@@ -674,6 +709,7 @@ void FASTRUN loop() {
       }
     }
 
+#ifdef QUAD_CAPTURE
     // stream an armed quad/audio frame quickly (its own faster pacing than the
     // stock 'S' path) so the external display updates smoothly. 128 bytes every
     // 250us ~= a 2048-byte quad frame in ~4ms; USB CDC handles this easily.
@@ -685,6 +721,7 @@ void FASTRUN loop() {
 
     // service any pending USB-MIDI SysEx capture request (iPad path)
     QuadMidi::service();
+#endif // QUAD_CAPTURE
 
     // check for frame buffer to have capture data ready
     const uint8_t *capture_data = display::frame_buffer.captured();

@@ -13,6 +13,14 @@
 
 #define ForEachSide(ch) for (HEM_SIDE ch : {LEFT_HEMISPHERE, RIGHT_HEMISPHERE})
 
+#ifdef QUAD_CAPTURE
+// External-viewer oscilloscope hook (defined in quad_scope.h): must be told
+// whenever the final stage of the audio stack is rewired, so its audio-out
+// taps follow the new stream instead of going stale (stale taps crash the
+// module on applet changes).
+void QuadScopeTapOutput(int side, AudioStream *stream, int channel);
+#endif
+
 using std::array, std::tuple;
 
 template <class T, size_t N>
@@ -374,6 +382,9 @@ public:
     }
     peak_conns[side][slot + 1].disconnect();
     peak_conns[side][slot + 1].connect(*stream, 0, peaks[side][slot + 1], 0);
+#ifdef QUAD_CAPTURE
+    if (slot + 1 >= Slots) QuadScopeTapOutput(side, stream, 0);
+#endif
   }
 
   void ConnectStereoToNext(HEM_SIDE side, size_t slot) {
@@ -392,6 +403,9 @@ public:
     }
     peak_conns[side][slot + 1].disconnect();
     peak_conns[side][slot + 1].connect(*stream, side, peaks[side][slot + 1], 0);
+#ifdef QUAD_CAPTURE
+    if (slot + 1 >= Slots) QuadScopeTapOutput(side, stream, side);
+#endif
   }
 
   // 3 bits, cannot be 0
@@ -426,6 +440,21 @@ public:
       if (db < -48.0f) db = -48.0f;
     }
     return (db + 48.0f) / 48.0f;
+  }
+
+  // The stream + channel currently feeding the main audio output on a side —
+  // the signal at the audio out jack. Used by the external viewer's scope tap
+  // (quad_scope.h); re-queried on every read so it follows applet changes.
+  bool OutputTapSource(HEM_SIDE side, AudioStream *&stream, int &channel) {
+    constexpr size_t last = Slots - 1;
+    if (IsStereo(last)) {
+      stream = get_selected_stereo_applet(last).OutputStream();
+      channel = side;
+    } else {
+      stream = get_selected_mono_applet(side, last).OutputStream();
+      channel = 0;
+    }
+    return stream != nullptr;
   }
 
   void LoadPreset(int id) {

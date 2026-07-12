@@ -43,6 +43,9 @@
 #include "PhzConfig.h"
 
 #include "OC_app_switcher.h" // for QuadCapture_Render() dispatch (4-up capture)
+#ifdef QUAD_CAPTURE
+#include "quad_scope.h"      // oscilloscope ring buffers for the external viewer ('O')
+#endif
 
 //#include "applets/_config.h"
 //#include "audio_applets/_config.h"
@@ -1859,21 +1862,21 @@ static AppQuadrants *QuadCapture_CurrentApp() {
   return static_cast<AppQuadrants *>(app);
 }
 
-bool QuadCapture_Render(uint8_t *frame2048) {
+FLASHMEM __attribute__((noinline)) bool QuadCapture_Render(uint8_t *frame2048) {
   AppQuadrants *q = QuadCapture_CurrentApp();
   if (!q) return false;
   q->RenderQuadCapture(frame2048);
   return true;
 }
 
-bool QuadCapture_RenderAudio(uint8_t *frame1024) {
+FLASHMEM __attribute__((noinline)) bool QuadCapture_RenderAudio(uint8_t *frame1024) {
   AppQuadrants *q = QuadCapture_CurrentApp();
   if (!q) return false;
   q->RenderAudioCapture(frame1024);
   return true;
 }
 
-bool QuadCapture_RenderMidi(uint8_t *frame1024) {
+FLASHMEM __attribute__((noinline)) bool QuadCapture_RenderMidi(uint8_t *frame1024) {
   AppQuadrants *q = QuadCapture_CurrentApp();
   if (!q) return false;
   q->RenderMidiMapCapture(frame1024);
@@ -1881,7 +1884,7 @@ bool QuadCapture_RenderMidi(uint8_t *frame1024) {
 }
 
 // Current L/R audio input peak levels (0..1) for the viewer's level graphs.
-bool QuadCapture_InputLevels(float &l, float &r) {
+FLASHMEM __attribute__((noinline)) bool QuadCapture_InputLevels(float &l, float &r) {
   if (!QuadCapture_CurrentApp()) return false;
   l = audio_app.InputPeak(0);
   r = audio_app.InputPeak(1);
@@ -1891,7 +1894,7 @@ bool QuadCapture_InputLevels(float &l, float &r) {
 static int g_focused_slot = 0;   // last slot the viewer focused (for prev/next app)
 
 // Click-to-activate: bring slot (0..3) onto its side so its encoder drives it.
-bool QuadCapture_SwitchToSlot(int slot) {
+FLASHMEM __attribute__((noinline)) bool QuadCapture_SwitchToSlot(int slot) {
   AppQuadrants *q = QuadCapture_CurrentApp();
   if (!q || slot < 0 || slot > 3) return false;
   q->SwitchToSlot((HEM_SIDE)slot);
@@ -1900,7 +1903,7 @@ bool QuadCapture_SwitchToSlot(int slot) {
 }
 
 // Change the focused slot's applet to prev/next (dir -1/+1).
-bool QuadCapture_ChangeApplet(int dir) {
+FLASHMEM __attribute__((noinline)) bool QuadCapture_ChangeApplet(int dir) {
   AppQuadrants *q = QuadCapture_CurrentApp();
   if (!q) return false;
   q->ChangeAppletInSlot(g_focused_slot, dir);
@@ -1908,7 +1911,7 @@ bool QuadCapture_ChangeApplet(int dir) {
 }
 
 // Step to prev/next preset (dir -1/+1).
-bool QuadCapture_ChangePreset(int dir) {
+FLASHMEM __attribute__((noinline)) bool QuadCapture_ChangePreset(int dir) {
   AppQuadrants *q = QuadCapture_CurrentApp();
   if (!q) return false;
   q->ChangePreset(dir);
@@ -1916,7 +1919,7 @@ bool QuadCapture_ChangePreset(int dir) {
 }
 
 // Enter/leave the Audio Setup view.
-bool QuadCapture_SetAudioView(bool on) {
+FLASHMEM __attribute__((noinline)) bool QuadCapture_SetAudioView(bool on) {
   AppQuadrants *q = QuadCapture_CurrentApp();
   if (!q) return false;
   q->SetAudioSetup(on);
@@ -1924,7 +1927,7 @@ bool QuadCapture_SetAudioView(bool on) {
 }
 
 // Which slots are currently active + current preset (for the viewer).
-bool QuadCapture_ControlState(int &left, int &right, int &full, int &preset) {
+FLASHMEM __attribute__((noinline)) bool QuadCapture_ControlState(int &left, int &right, int &full, int &preset) {
   AppQuadrants *q = QuadCapture_CurrentApp();
   if (!q) return false;
   q->GetActiveSlots(left, right, full, preset);
@@ -1932,7 +1935,7 @@ bool QuadCapture_ControlState(int &left, int &right, int &full, int &preset) {
 }
 
 // Save current state into preset slot (0..31); persists the bank to flash.
-bool QuadCapture_SavePreset(int slot) {
+FLASHMEM __attribute__((noinline)) bool QuadCapture_SavePreset(int slot) {
   AppQuadrants *q = QuadCapture_CurrentApp();
   if (!q) return false;
   q->SavePresetSlot(slot);
@@ -1940,12 +1943,101 @@ bool QuadCapture_SavePreset(int slot) {
 }
 
 // Stream the whole bank file to the host for backup.
-bool QuadCapture_BackupBank() {
+FLASHMEM __attribute__((noinline)) bool QuadCapture_BackupBank() {
   AppQuadrants *q = QuadCapture_CurrentApp();
   if (!q) return false;
   q->StreamBankBackup();
   return true;
 }
+
+#ifdef QUAD_CAPTURE
+// Dual oscilloscope for the external viewer ('O' command): select a slot's
+// source + time window and copy a snapshot of its recent waveform into dst as
+// 256 big-endian int16 samples (512 bytes). slot: 'A'/'B'; sel: '1'..'8' = CV
+// outs A..H (millivolts), 'a'..'h' = CV ins 1..8 (millivolts), 't'..'w' =
+// trigger ins 1..4 (0/5000 mV gate trace), 'L'/'R' = audio outs, 'i'/'j' =
+// audio ins L/R (raw 16-bit PCM); win: '0'..'3' time base. See quad_scope.h /
+// PROTOCOL.md.
+// FLASHMEM: cold path (a few calls/s from the serial handler) — keeps the
+// selection/snapshot code out of ITCM, which is allocated in 32 KB blocks
+// and was overflowing RAM1.
+FLASHMEM bool QuadCapture_ScopeCapture(char slot_c, char sel, char win_c, uint8_t *dst) {
+  if (!QuadCapture_CurrentApp()) return false;
+  const int slot = (slot_c == 'A') ? 0 : (slot_c == 'B') ? 1 : -1;
+  if (slot < 0) return false;
+  const uint8_t win = (win_c >= '0' && win_c <= '3') ? (uint8_t)(win_c - '0') : 0;
+  QuadScope::Chan &c = QuadScope::chans[slot];
+  if (sel >= '1' && sel <= '8') {
+    const int ch = sel - '1';
+    if (c.source != ch || c.win != win) c.SelectCV(ch, win);
+  } else if (sel >= 'a' && sel <= 'h') {
+    const int ch = sel - 'a';
+    if (c.source != QuadScope::CVIN_BASE + ch || c.win != win) c.SelectCVIn(ch, win);
+  } else if (sel >= 't' && sel <= 'w') {
+    const int ch = sel - 't';
+    if (c.source != QuadScope::TR_BASE + ch || c.win != win) c.SelectTR(ch, win);
+  } else if (sel == 'L' || sel == 'R') {
+    // Audio out: tap the cached final-stage stream. The cache is maintained
+    // by the subapp's re-patch hook (QuadScopeTapOutput), which also moves
+    // the tap automatically when applets change.
+    const int ch = (sel == 'R') ? 1 : 0;
+    c.SelectAudioSrc((int8_t)(QuadScope::AUDIO_L + ch), win);
+    QuadScope::RetargetAudio(slot, QuadScope::out_stream[ch], QuadScope::out_ch[ch]);
+  } else if (sel == 'i' || sel == 'j') {
+    // Audio in: tap the permanent input object (never re-patched, never stale).
+    const int ch = (sel == 'j') ? 1 : 0;
+    c.SelectAudioSrc((int8_t)(QuadScope::AUDIO_IN_L + ch), win);
+    QuadScope::RetargetAudio(slot, &OC::AudioIO::InputStream(), ch);
+  } else {
+    return false;
+  }
+  int16_t snap[QuadScope::kSamples];
+  c.snapshot(snap);
+  for (size_t i = 0; i < QuadScope::kSamples; i++) {
+    dst[2*i]     = (uint8_t)(((uint16_t)snap[i]) >> 8);
+    dst[2*i + 1] = (uint8_t)((uint16_t)snap[i] & 0xFF);
+  }
+  return true;
+}
+
+// One-line diagnostic dump ('O' <slot> '?' <win>): protocol version, whether a
+// CrashReport is pending (i.e. the module hard-faulted and rebooted), the live
+// CV-in pitch values in raw array order, the DAC codes, the runtime channel
+// remap tables, and both scope slots' state. Lets the viewer/console reveal
+// exactly what the firmware sees without a debugger.
+FLASHMEM void QuadCapture_ScopeDebug() {
+  Serial.print("DBG v3 crash=");
+  Serial.print((bool)CrashReport ? 1 : 0);
+  Serial.print(" pv=[");
+  for (int i = 0; i < ADC_CHANNEL_COUNT; i++) {
+    if (i) Serial.print(',');
+    Serial.print(HS::frame.In(i));
+  }
+  Serial.print("] dac=[");
+  for (int i = 0; i < DAC_CHANNEL_COUNT; i++) {
+    if (i) Serial.print(',');
+    Serial.print(OC::DAC::value(i));
+  }
+  Serial.print("] adcmap=[");
+  const int am[8] = { ADC_CHANNEL_1, ADC_CHANNEL_2, ADC_CHANNEL_3, ADC_CHANNEL_4,
+                      ADC_CHANNEL_5, ADC_CHANNEL_6, ADC_CHANNEL_7, ADC_CHANNEL_8 };
+  for (int i = 0; i < 8; i++) { if (i) Serial.print(','); Serial.print(am[i]); }
+  Serial.print("] dacmap=[");
+  const int dm[8] = { DAC_CHANNEL_A, DAC_CHANNEL_B, DAC_CHANNEL_C, DAC_CHANNEL_D,
+                      DAC_CHANNEL_E, DAC_CHANNEL_F, DAC_CHANNEL_G, DAC_CHANNEL_H };
+  for (int i = 0; i < 8; i++) { if (i) Serial.print(','); Serial.print(dm[i]); }
+  Serial.print("] scopes=[");
+  for (int s = 0; s < 2; s++) {
+    if (s) Serial.print(';');
+    Serial.print(QuadScope::chans[s].source); Serial.print('/');
+    Serial.print(QuadScope::chans[s].phys);   Serial.print('/');
+    Serial.print(QuadScope::chans[s].win);    Serial.print('/');
+    Serial.print(QuadScope::tap_srcs[s] ? 1 : 0);
+  }
+  Serial.println("]");
+  Serial.flush();
+}
+#endif // QUAD_CAPTURE
 
 ////////////////////////////////////////////////////////////////////////////////
 //// O_C App Functions
@@ -1965,6 +2057,9 @@ size_t AppQuadrants::RestoreAppData(util::StreamBufferReader &stream_buffer) {
 
 void AppQuadrants::Process(OC::IOFrame *ioframe) {
   BaseController(ioframe);
+#ifdef QUAD_CAPTURE
+  QuadScope::Sample(ioframe);   // feed the external viewer's oscilloscopes ('O')
+#endif
 }
 void AppQuadrants::GetIOConfig(OC::IOConfig &ioconfig) const
 {
@@ -2111,6 +2206,7 @@ void AppQuadrants::HandleButtonEvent(const UI::Event &event) {
           config_cursor = MIDIMAP1 + mview;
         } else if (event.control == OC::CONTROL_BUTTON_Z) {
           frame.MIDIState.mapping[mview].AutoLearn();
+          frame.MIDIState.UpdateMidiChannelFilter();
         } else {
           HS::midi_edit = 0;
           HS::popup_tick = 0;

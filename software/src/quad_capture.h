@@ -32,6 +32,8 @@ bool QuadCapture_ChangePreset(int dir);            // prev/next preset
 bool QuadCapture_SetAudioView(bool on);            // enter/leave Audio Setup view
 bool QuadCapture_SavePreset(int slot);             // save current state to slot 0..31
 bool QuadCapture_BackupBank();                     // stream the whole bank to host
+bool QuadCapture_ScopeCapture(char slot, char sel, char win, uint8_t *dst512); // scope snapshot ('O')
+void QuadCapture_ScopeDebug();                     // 'O' <any> '?' <any>: print DBG state line
 
 namespace QuadCapture {
 
@@ -43,20 +45,33 @@ static size_t  idx        = 0;
 static size_t  frame_len  = 0;   // bytes to stream for the current frame
 
 // --- request helpers: render now and arm the streamer -----------------------
+// If a frame is still streaming, IGNORE the new request instead of re-arming:
+// re-arming mid-frame would splice two replies into one endless malformed line
+// and permanently desync the host. Dropping lets the in-flight line finish
+// cleanly (host times out once, then realigns on the next poll).
 
 static inline void request() {           // 'Q' : 4-up 128x128
+  if (sending) return;
   if (QuadCapture_Render(buffer)) { idx = 0; frame_len = 2048; sending = true; }
-  else sending = false;
 }
 
 static inline void requestAudio() {      // 'A' : audio DSP stack 128x64
+  if (sending) return;
   if (QuadCapture_RenderAudio(buffer)) { idx = 0; frame_len = 1024; sending = true; }
-  else sending = false;
 }
 
 static inline void requestMidi() {       // 'M' : MIDI map 128x64
+  if (sending) return;
   if (QuadCapture_RenderMidi(buffer)) { idx = 0; frame_len = 1024; sending = true; }
-  else sending = false;
+}
+
+static inline void requestScope(char slot, char sel, char win) {
+  // 'O' <slot 'A'|'B'> <sel> <win> : scope snapshot, 512 B.
+  // sel: '1'..'8' = CV out A..H, 'L'/'R' = audio out; win: '0'..'3' time base.
+  // Reply is 256 big-endian int16 samples (CV in millivolts, audio raw PCM)
+  // via the same hex streamer.
+  if (sending) return;
+  if (QuadCapture_ScopeCapture(slot, sel, win, buffer)) { idx = 0; frame_len = 512; sending = true; }
 }
 
 // Emit up to chunk_size bytes of the armed frame as ASCII hex, matching the
