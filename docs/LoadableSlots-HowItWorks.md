@@ -1,5 +1,8 @@
 # Loadable app slots — how the binary blobs actually work
 
+> **Strictly experimental / work in progress.** Nothing here is a released
+> feature; it's an approach being tried out, warts included.
+
 Notes for djphazer, from the Calsynth fork (`loadable-slots` branch, based on
 v2.0 @ `0205001e`). The goal: apps and applets that can be sent to a running
 T4.1 over USB and appear in the menus, with no firmware reflash. This is the
