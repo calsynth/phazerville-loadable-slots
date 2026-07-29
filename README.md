@@ -1,3 +1,23 @@
+# Phazerville with Loadable Slots
+
+> **This is an experimental fork of [djphazer's Phazerville Suite](https://github.com/djphazer/O_C-Phazerville)**, maintained by [Calsynth](https://calsynth.com). It is *not* the official firmware — for that, go upstream.
+>
+> **What's different:** apps and applets can be transferred to a running Teensy 4.1 over USB and appear in the menus, with no firmware reflash. The core firmware keeps a set of numbered flash slots; a host tool (and later a web app) compiles an app, links it for a slot, and streams it to the unit. A failed transfer can only ever leave a slot empty — the core and its settings are unreachable through the loader.
+>
+> **Start here:**
+> - [`docs/LoadableSlots-HowItWorks.md`](docs/LoadableSlots-HowItWorks.md) — how the loadable binaries work (start here if you're a firmware dev)
+> - [`ARCHITECTURE.md`](ARCHITECTURE.md) — full design: slot map, binary format, linking model, roadmap
+> - [`docs/SlotLoaderProtocol.md`](docs/SlotLoaderProtocol.md) — the USB wire protocol
+> - `software/src/slots/` — the firmware side · `software/tools/pz/` — the host tools
+>
+> **Status:** firmware builds and runs on T4.1; the loader protocol is verified over USB. The first out-of-tree applet is mid-bring-up. Not ready for general use — expect sharp edges, and see the known issues at the end of the How It Works doc.
+>
+> Base: Phazerville Suite v2.0 (`0205001e`), plus Calsynth's external-display and data-stream additions. Upstream history is preserved; licensing follows upstream (see License below).
+
+---
+
+Upstream README follows.
+
 [![PlatformIO CI](https://github.com/djphazer/O_C-Phazerville/actions/workflows/firmware.yml/badge.svg)](https://github.com/djphazer/O_C-Phazerville/actions/workflows/firmware.yml) [![GitHub Release](https://img.shields.io/github/v/release/djphazer/O_C-Phazerville)](https://github.com/djphazer/O_C-Phazerville/releases/latest)
 
 Phazerville Suite - an active o_C firmware fork
