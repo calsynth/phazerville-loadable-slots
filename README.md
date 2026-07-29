@@ -1,6 +1,10 @@
 # Phazerville with Loadable Slots
 
-> **This is an experimental fork of [djphazer's Phazerville Suite](https://github.com/djphazer/O_C-Phazerville)**, maintained by [Calsynth](https://calsynth.com). It is *not* the official firmware — for that, go upstream.
+> ## ⚠️ STRICTLY EXPERIMENTAL
+>
+> **This is a work-in-progress research fork. It is not a product, not a release, and not supported.** Do not flash it to a module you rely on. It is published so the approach can be read, discussed and picked apart — nothing here is finished, and anything in it may change or be abandoned. No warranty of any kind, express or implied.
+
+> This is an experimental fork of [djphazer's Phazerville Suite](https://github.com/djphazer/O_C-Phazerville), maintained by [Calsynth](https://calsynth.com). It is *not* the official firmware — for that, go upstream.
 >
 > **What's different:** apps and applets can be transferred to a running Teensy 4.1 over USB and appear in the menus, with no firmware reflash. The core firmware keeps a set of numbered flash slots; a host tool (and later a web app) compiles an app, links it for a slot, and streams it to the unit. A failed transfer can only ever leave a slot empty — the core and its settings are unreachable through the loader.
 >
