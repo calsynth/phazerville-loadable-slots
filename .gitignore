@@ -16,3 +16,9 @@ builds
 compile_commands.json
 *.hex
 *.swp
+
+# loadable-slots host tooling artifacts
+software/tools/pz/.build/
+software/tools/pz/.idedata-*.json
+software/tools/pz/__pycache__/
+*.pzslot
