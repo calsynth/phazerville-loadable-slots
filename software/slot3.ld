@@ -87,6 +87,7 @@ SECTIONS
 	} > FLASH
 
 	_stext = ADDR(.text.itcm);
+	_etext_itcm = ADDR(.text.itcm) + SIZEOF(.text.itcm); /* loadable-slots: core_crc range end */
 	_etext = ADDR(.text.itcm) + SIZEOF(.text.itcm) + SIZEOF(.ARM.exidx);
 	_stextload = LOADADDR(.text.itcm);
 

@@ -27,6 +27,23 @@ static constexpr size_t TOTAL_SLOTS = 96 + 16 + 16; // must match banks[]
 DMAMEM static SlotMeta slot_meta[TOTAL_SLOTS];
 static const char* const PZ_TOMBSTONE = "(erased)";
 
+// CRC-32 of the running core's ITCM code (bytes 32..end — the first 32 are
+// the MPU null-trap hole). Computed once, lazily; slot images must carry the
+// same value (build_applet.py stamps it from the ELF they linked against),
+// which guarantees the exact build match that symbol-address binding needs.
+extern "C" char _etext_itcm; // end of .text.itcm (excl. .ARM.exidx), from slot*.ld
+static uint32_t core_itcm_crc() {
+  static uint32_t crc = 0;
+  static bool computed = false;
+  if (!computed) {
+    const uint8_t* start = (const uint8_t*)0x20; // skip the 32-byte MPU trap hole
+    const size_t len = (size_t)((uintptr_t)&_etext_itcm - 0x20);
+    crc = PZ::crc32(start, len);
+    computed = true;
+  }
+  return crc;
+}
+
 static int meta_index(uint16_t slot) {
   size_t base = 0;
   for (size_t i = 0; i < NUM_BANKS; ++i) {
@@ -61,6 +78,7 @@ FLASHMEM static PzSlotState validate_header(const PzSlotHeader* h, const Bank* b
   if (h->bss_size != 0) return SLOT_INVALID; // v1: no static RAM
   if (h->core_version != PZ_CORE_VERSION) return SLOT_CORE_MISMATCH;
   if (h->core_build != PZ_CORE_BUILD) return SLOT_CORE_MISMATCH;
+  if (h->core_crc != core_itcm_crc()) return SLOT_CORE_MISMATCH;
   return SLOT_OK;
 }
 

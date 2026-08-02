@@ -21,6 +21,25 @@ import json
 import os
 import re
 import struct
+
+def core_itcm_crc_of(objcopy, firmware_elf):
+    """CRC-32 of the core's ITCM code as the running firmware will compute it:
+    the .text.itcm section bytes, skipping the 32-byte MPU null-trap hole.
+    Guarantees a slot app only ever registers on the EXACT build it was
+    linked against (same git tag is not enough — addresses shift per build)."""
+    import tempfile, zlib as _z
+    with tempfile.NamedTemporaryFile(suffix=".bin", delete=False) as tf:
+        tmp = tf.name
+    try:
+        subprocess.run([objcopy, "-O", "binary", "--only-section=.text.itcm",
+                        firmware_elf, tmp], check=True)
+        blob = open(tmp, "rb").read()
+    finally:
+        os.unlink(tmp)
+    if len(blob) <= 32:
+        sys.exit(".text.itcm extraction failed — wrong ELF?")
+    return _z.crc32(blob[32:]) & 0xFFFFFFFF
+
 import subprocess
 import sys
 import zlib
@@ -160,6 +179,8 @@ def build(args):
                 print("  " + s)
         sys.exit("link failed")
 
+    core_itcm_crc = core_itcm_crc_of(objcopy, firmware_elf)
+
     # 4. binary + header patch
     run([objcopy, "-O", "binary", elf, binf])
     data = bytearray(open(binf, "rb").read())
@@ -170,6 +191,7 @@ def build(args):
     image = bytes(data[128:])
     struct.pack_into("<I", data, 40, len(image))                     # image_size
     struct.pack_into("<I", data, 44, zlib.crc32(image) & 0xFFFFFFFF) # image_crc32
+    struct.pack_into("<I", data, 72, core_itcm_crc)                  # core_crc
     struct.pack_into("<I", data, 124,
                      zlib.crc32(bytes(data[:124])) & 0xFFFFFFFF)     # header_crc32
     # sanity: magic in place

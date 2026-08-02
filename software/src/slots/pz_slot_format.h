@@ -33,8 +33,11 @@ constexpr uint32_t PZ_CORE_VERSION = 0x03000001u; // 3.0.0-dev.1
 // alone cannot tell two builds of the same source apart. After a reflash,
 // stale slots fail this check and scan as core-mismatch instead of
 // registering pointers into a differently-laid-out core (which crashed).
-// Residual gap (documented): same commit built by two different toolchains
-// shares a tag; always link slot apps against the running build's ELF.
+// core_crc closes the residual gap the tag alone leaves open (two builds of
+// the same clean commit share a tag but not addresses): it is the CRC-32 of
+// the core's ITCM code (bytes 32..end, skipping the MPU null-trap hole),
+// computed from firmware.elf by build_applet.py at link time and against
+// the RUNNING core's ITCM at boot. Identical CRC => identical code image.
 constexpr uint32_t pz_fnv1a(const char* s) {
   uint32_t h = 2166136261u;
   while (*s) { h ^= (uint8_t)*s++; h *= 16777619u; }
@@ -63,7 +66,8 @@ struct PzSlotHeader {                // offset  size
   uint32_t init_array_end;           //  60     4
   uint32_t bss_size;                 //  64     4   must be 0 in v1
   uint32_t core_build;               //  68     4   must equal PZ_CORE_BUILD
-  uint8_t  reserved[52];             //  72    52   zero-filled
+  uint32_t core_crc;                 //  72     4   CRC-32 of the core's ITCM code
+  uint8_t  reserved[48];             //  76    48   zero-filled
   uint32_t header_crc32;             // 124     4   CRC-32 of bytes 0..123
 } __attribute__((packed));
 

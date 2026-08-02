@@ -36,6 +36,7 @@ extern "C" {
     (uint32_t)(uintptr_t)__pz_init_end,                                   \
     0, /* bss_size: must stay 0 in v1 */                                  \
     PZ::PZ_CORE_BUILD,                                                    \
+    0, /* core_crc: patched by the packager from the target ELF */        \
     {0},                                                                  \
     0  /* header_crc32: patched by packager */                            \
   };
