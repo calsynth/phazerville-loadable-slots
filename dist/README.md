@@ -67,3 +67,7 @@ against the running core (`tools/pz/apps/Wendy.cpp` is a complete example,
 then build your applets against it, in that order** — every reflash
 invalidates previously built `.pzslot` files (the loader will tell you).
 Protocol details: `docs/SlotLoaderProtocol.md`.
+
+This build-pairing requirement is temporary: the plan for version-portable
+applets (distribute one file, load on any slot-capable firmware) is
+`docs/PortableApplets-Roadmap.md`.

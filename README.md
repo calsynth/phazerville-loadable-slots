@@ -16,6 +16,7 @@
 > - [`docs/LoadableSlots-HowItWorks.md`](docs/LoadableSlots-HowItWorks.md) — how the loadable binaries work (start here if you're a firmware dev)
 > - [`ARCHITECTURE.md`](ARCHITECTURE.md) — full design: slot map, binary format, linking model, roadmap
 > - [`docs/SlotLoaderProtocol.md`](docs/SlotLoaderProtocol.md) — the USB wire protocol
+> - [`docs/PortableApplets-Roadmap.md`](docs/PortableApplets-Roadmap.md) — roadmap: applets that survive firmware updates (link-at-load-time)
 > - `software/src/slots/` — the firmware side · `software/tools/pz/` — the host tools
 >
 > **Status:** runs on T4.1 hardware. Out-of-tree applets (SlotTest, Wendy) load over USB from a web page, appear in the menus live, survive reboot, and erase safely while running. Slot images are bound to the byte-exact core build they were linked against (checked at registration). Still experimental — expect sharp edges.
