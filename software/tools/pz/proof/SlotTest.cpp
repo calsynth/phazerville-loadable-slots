@@ -18,7 +18,7 @@ using namespace HS;
 
 class SlotTest : public HemisphereApplet {
 public:
-  const char* applet_name() override { return "SlotTest"; }
+  const char* applet_name() const override { return "SlotTest"; }
 
   void Start() override {
     counter = 0;
