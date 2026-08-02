@@ -8,9 +8,9 @@
 >
 > **What's different:** apps and applets can be transferred to a running Teensy 4.1 over USB and appear in the menus, with no firmware reflash. The core firmware keeps a set of numbered flash slots; a host tool (and later a web app) compiles an app, links it for a slot, and streams it to the unit. A failed transfer can only ever leave a slot empty — the core and its settings are unreachable through the loader.
 >
-> **Try it (no toolchain needed):** [`dist/`](dist/) has a matched test kit —
-> firmware `.hex` plus two ready-made loadable applets — and instructions for
-> loading them from a web page. Ten minutes, start to Bach organ.
+> **Setup guide:** [`dist/`](dist/) contains a matched test kit — firmware
+> `.hex` plus two prebuilt loadable applets — and step-by-step instructions
+> for flashing and loading them. No toolchain required.
 >
 > **Start here:**
 > - [`docs/LoadableSlots-HowItWorks.md`](docs/LoadableSlots-HowItWorks.md) — how the loadable binaries work (start here if you're a firmware dev)

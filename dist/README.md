@@ -1,20 +1,20 @@
-# Loadable-slots test kit
+# Loadable slots — setup guide
 
-Everything needed to try loadable slots on a Teensy 4.1 Phazerville unit
-(o_C hardware, 128×64 OLED), without building anything.
+Test kit for the loadable-slots firmware on a Teensy 4.1 Phazerville unit
+(o_C hardware, 128×64 OLED). No toolchain required.
 
 **These three files are a matched set.** A `.pzslot` only runs on the
 byte-exact firmware build it was linked against — the loader checks this and
-refuses mismatches — so always flash *this* `firmware.hex` before loading
-*these* applets. (Firmware from any other source, including your own build of
-this same branch, will reject them with `core-mismatch`. That's the safety
-working, not a bug.)
+refuses mismatches — so flash *this* `firmware.hex` before loading *these*
+applets. Firmware from any other source, including your own build of this
+same branch, will reject them with `core-mismatch`; that is the intended
+behavior, not a bug.
 
 | File | What it is |
 |---|---|
 | `firmware.hex` | The loadable-slots firmware (T41 build, standalone `slot0.ld`) |
 | `SlotTest.pzslot` | Minimal proof applet → slot 1: clock counter, CV staircase on OUT A, gate every 8th step on OUT B |
-| `Wendy.pzslot` | A real instrument → slot 2: two-part generative Bach organ (clock to TR1, new pattern on TR2, parts on OUT A/B) |
+| `Wendy.pzslot` | Two-part generative sequencer → slot 2 (clock to TR1, new pattern on TR2, parts on OUT A/B) |
 
 ## 1. Flash the firmware
 
