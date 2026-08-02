@@ -35,6 +35,7 @@ extern "C" {
     (uint32_t)(uintptr_t)__pz_init_start,                                 \
     (uint32_t)(uintptr_t)__pz_init_end,                                   \
     0, /* bss_size: must stay 0 in v1 */                                  \
+    PZ::PZ_CORE_BUILD,                                                    \
     {0},                                                                  \
     0  /* header_crc32: patched by packager */                            \
   };

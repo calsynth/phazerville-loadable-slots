@@ -60,6 +60,7 @@ FLASHMEM static PzSlotState validate_header(const PzSlotHeader* h, const Bank* b
     return SLOT_INVALID;
   if (h->bss_size != 0) return SLOT_INVALID; // v1: no static RAM
   if (h->core_version != PZ_CORE_VERSION) return SLOT_CORE_MISMATCH;
+  if (h->core_build != PZ_CORE_BUILD) return SLOT_CORE_MISMATCH;
   return SLOT_OK;
 }
 

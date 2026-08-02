@@ -86,7 +86,12 @@ summarizing the session (any erase/rewrite → 1).
 
 What BEGIN/DATA transfer is exactly what sits in flash: the 128-byte
 `PzSlotHeader` (see `pz_slot_format.h`) followed by the app image, linked
-for that slot's base address + 128. The loader produces it by relocating a
+for that slot's base address + 128. The header carries both `core_version`
+(the ABI constant) and `core_build` (a hash of the git build tag): slot
+images resolve core symbols by address, so they are valid only against the
+exact firmware build they were linked with. After a reflash, stale slots
+scan as `core-mismatch` and refuse to register — rebuild them against the
+new build's `firmware.elf` and reload. The loader produces it by relocating a
 `.pzapp` package against the slot address and the core's `symbols.json`
 ("the loader is the linker" — see ARCHITECTURE.md §5), then computes the
 file CRC for BEGIN_SLOT.

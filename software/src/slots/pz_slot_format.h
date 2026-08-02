@@ -27,6 +27,25 @@ constexpr uint16_t PZ_HEADER_VERSION = 1;
 // Bump on every release that changes the core image.
 constexpr uint32_t PZ_CORE_VERSION = 0x03000001u; // 3.0.0-dev.1
 
+// Per-BUILD tag: FNV-1a of the git build tag (OC_BUILD_TAG, includes a
+// "dirty" suffix). Slot images resolve core symbols by ADDRESS, so they are
+// only valid against the exact build they were linked with — PZ_CORE_VERSION
+// alone cannot tell two builds of the same source apart. After a reflash,
+// stale slots fail this check and scan as core-mismatch instead of
+// registering pointers into a differently-laid-out core (which crashed).
+// Residual gap (documented): same commit built by two different toolchains
+// shares a tag; always link slot apps against the running build's ELF.
+constexpr uint32_t pz_fnv1a(const char* s) {
+  uint32_t h = 2166136261u;
+  while (*s) { h ^= (uint8_t)*s++; h *= 16777619u; }
+  return h;
+}
+#ifdef OC_BUILD_TAG
+constexpr uint32_t PZ_CORE_BUILD = pz_fnv1a(OC_BUILD_TAG);
+#else
+constexpr uint32_t PZ_CORE_BUILD = 0;
+#endif
+
 struct PzSlotHeader {                // offset  size
   uint32_t magic;                    //   0     4   PZ_MAGIC
   uint16_t header_version;           //   4     2   PZ_HEADER_VERSION
@@ -43,7 +62,8 @@ struct PzSlotHeader {                // offset  size
   uint32_t init_array_start;         //  56     4   C++ static ctors, or 0
   uint32_t init_array_end;           //  60     4
   uint32_t bss_size;                 //  64     4   must be 0 in v1
-  uint8_t  reserved[56];             //  68    56   zero-filled
+  uint32_t core_build;               //  68     4   must equal PZ_CORE_BUILD
+  uint8_t  reserved[52];             //  72    52   zero-filled
   uint32_t header_crc32;             // 124     4   CRC-32 of bytes 0..123
 } __attribute__((packed));
 
