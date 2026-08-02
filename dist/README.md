@@ -5,21 +5,21 @@ Test kit for the loadable-slots firmware on a Teensy 4.1 Phazerville unit
 
 **These three files are a matched set.** A `.pzslot` only runs on the
 byte-exact firmware build it was linked against — the loader checks this and
-refuses mismatches — so flash *this* `firmware.hex` before loading *these*
+refuses mismatches — so flash *this* `phazerville-slots-T41-99c1aacf.hex` before loading *these*
 applets. Firmware from any other source, including your own build of this
 same branch, will reject them with `core-mismatch`; that is the intended
 behavior, not a bug.
 
 | File | What it is |
 |---|---|
-| `firmware.hex` | The loadable-slots firmware (T41 build, standalone `slot0.ld`) |
+| `phazerville-slots-T41-99c1aacf.hex` | The loadable-slots firmware (T41 build, standalone `slot0.ld`) |
 | `SlotTest.pzslot` | Minimal proof applet → slot 1: clock counter, CV staircase on OUT A, gate every 8th step on OUT B |
 | `Wendy.pzslot` | Two-part generative sequencer → slot 2 (clock to TR1, new pattern on TR2, parts on OUT A/B) |
 
 ## 1. Flash the firmware
 
 Use the [Teensy Loader](https://www.pjrc.com/teensy/loader.html) (or
-`teensy_loader_cli`): open `firmware.hex`, press the button on the Teensy,
+`teensy_loader_cli`): open `phazerville-slots-T41-99c1aacf.hex`, press the button on the Teensy,
 done. The unit boots into Quadrants as usual.
 
 ## 2. Open the web loader
@@ -54,7 +54,7 @@ running is safe — that quadrant falls back to the first applet.
 
 | Symptom | Meaning |
 |---|---|
-| `core-mismatch` in the slot table | The `.pzslot` was built for a different firmware build. Flash the `firmware.hex` from the same kit, or rebuild the applet against your own build. |
+| `core-mismatch` in the slot table | The `.pzslot` was built for a different firmware build. Flash the `phazerville-slots-T41-99c1aacf.hex` from the same kit, or rebuild the applet against your own build. |
 | "that app is the CURRENT app" | Full-screen slot apps can't be erased while they're the active app — switch apps on the unit first. |
 | "Failed to open serial port" | Something else holds the port (another tab, a serial monitor). Close it; worst case unplug/replug USB. |
 | Port list empty | Unit not enumerating — check the USB cable. |
