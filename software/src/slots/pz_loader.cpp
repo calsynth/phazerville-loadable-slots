@@ -163,6 +163,13 @@ FLASHMEM static void handle_begin(const uint8_t* p, uint16_t n) {
   // Freeze app processing for the write session; outputs hold last value.
   OC::CORE::app_isr_enabled = false;
 
+  // Rewrite of a registered slot: evict/deactivate its current occupant
+  // first, so nothing executes or displays out of the flash we erase.
+  if (!QuiesceSlot(slot)) {
+    OC::CORE::app_isr_enabled = true;
+    send_status(CMD_BEGIN_SLOT, ST_BAD_STATE); return;
+  }
+
   if (!flash_erase_range(addr, size)) {
     OC::CORE::app_isr_enabled = true;
     send_status(CMD_BEGIN_SLOT, ST_FLASH_ERR); return;
@@ -251,8 +258,14 @@ FLASHMEM static void handle_erase(const uint8_t* p, uint16_t n) {
   if (!addr) { send_status(CMD_ERASE_SLOT, ST_BAD_SLOT); return; }
 
   OC::CORE::app_isr_enabled = false;
+  // Evict every active use and deactivate the registry entry BEFORE the
+  // flash under it disappears. Refuses (BAD_STATE) only when the slot
+  // holds the current full-screen app.
+  if (!QuiesceSlot(slot)) {
+    OC::CORE::app_isr_enabled = true;
+    send_status(CMD_ERASE_SLOT, ST_BAD_STATE); return;
+  }
   // Erasing the first sector destroys the header; the slot scans as empty.
-  // (Registered descriptors for it survive until reboot; see END_SLOT note.)
   const bool ok = flash_erase_range(addr, 4096);
   OC::CORE::app_isr_enabled = true;
   session_wrote = true;

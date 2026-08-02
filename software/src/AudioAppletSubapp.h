@@ -293,6 +293,21 @@ public:
     }
   }
 
+  // Loadable slots: stop using a registry descriptor everywhere before its
+  // flash slot is erased. Selections fall back to index 0 (Passthru).
+  void EvictDescriptor(int mono_idx, int stereo_idx) {
+    for (size_t c = 0; c < Slots; ++c) {
+      if (stereo_idx >= 0 && selected_stereo_applets[c] == stereo_idx)
+        ChangeStereoApplet(LEFT_HEMISPHERE, c, 0);
+      if (mono_idx >= 0) {
+        ForEachSide(side) {
+          if (selected_mono_applets[side][c] == mono_idx)
+            ChangeMonoApplet(HEM_SIDE(side), c, 0);
+        }
+      }
+    }
+  }
+
   void ChangeStereoApplet(HEM_SIDE side, size_t slot, int ix) {
     int& sel = selected_stereo_applets[slot];
     if (ix == sel) return;

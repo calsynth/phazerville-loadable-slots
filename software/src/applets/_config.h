@@ -278,7 +278,9 @@ namespace HS {
   }
 
   HemisphereApplet * get_applet(const int index, HEM_SIDE slot = LEFT_HEMISPHERE) {
-    return applet_registry.get_by_index(index, slot);
+    HemisphereApplet *a = applet_registry.get_by_index(index, slot);
+    // Deactivated (erased slot) or OOM: degrade to applet 0 rather than crash.
+    return a ? a : applet_registry.get_by_index(0, slot);
   }
 
   const char * get_applet_name(const int index) {

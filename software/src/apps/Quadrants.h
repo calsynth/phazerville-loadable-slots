@@ -328,6 +328,18 @@ public:
         next_applet_index[hemisphere] = active_applet_index[hemisphere] = index;
         /*interrupts();*/
     }
+    // Loadable slots: replace every active use of applet `id` with applet 0,
+    // before the flash slot holding its code is erased. Called from the
+    // loader (main-loop context) with the app ISR disabled.
+    void EvictApplet(uint64_t id) {
+        for (int h = 0; h < 4; h++) {
+            if (active_applet[h] &&
+                (uint64_t)HS::get_applet_id(active_applet_index[h]) == id) {
+                SetApplet(HEM_SIDE(h), 0);
+            }
+        }
+    }
+
     void ChangeApplet(HEM_SIDE h, int dir) {
         int index = HS::get_next_applet_index(next_applet_index[h], dir);
         next_applet_index[h] = index;
@@ -1477,6 +1489,14 @@ static AppQuadrants *QuadCapture_CurrentApp() {
   OC::AppBase *app = OC::app_switcher.current_app();
   if (!app || app->id() != TWOCCS("QS")) return nullptr;
   return static_cast<AppQuadrants *>(app);
+}
+
+// Loadable slots: evict a (possibly slot-resident) quadrant applet from all
+// hemispheres, whether or not Quadrants is the current app. Not gated by
+// QUAD_CAPTURE — the loader needs this whenever slots are compiled in.
+FLASHMEM void PZ_EvictApplet(uint64_t id) {
+    OC::AppBase *app = OC::app_container.FindAppByID(AppQuadrants::kAppId);
+    if (app) static_cast<AppQuadrants *>(app)->EvictApplet(id);
 }
 
 FLASHMEM __attribute__((noinline)) bool QuadCapture_Render(uint8_t *frame2048) {

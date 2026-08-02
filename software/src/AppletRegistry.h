@@ -73,11 +73,25 @@ public:
 
     size_t count() const { return count_; }
 
-    // Returns false if the table is full or the ID is already taken.
+    // Returns false if the table is full or the ID is already taken by an
+    // ACTIVE entry. A deactivated row with the same ID (its slot was erased)
+    // is revived in place — its index is preserved, so an erase-then-reload
+    // of the same app works without a reboot.
     bool Register(const Descriptor& d) {
-        if (count_ >= MaxCount || Find(d.id) >= 0) return false;
+        const int existing = Find(d.id);
+        if (existing >= 0) {
+            if (descriptors_[existing].factory) return false; // live duplicate
+            descriptors_[existing] = d;                       // revive
+            return true;
+        }
+        if (count_ >= MaxCount) return false;
         descriptors_[count_++] = d;
         return true;
+    }
+
+    // Active = present and instantiable (not a deactivated/erased row).
+    bool IsActive(size_t idx) const {
+        return idx < count_ && descriptors_[idx].factory != nullptr;
     }
 
     bool RegisterAll(const Descriptor* table, size_t n) {
@@ -103,8 +117,33 @@ public:
         return (idx < 0) ? nullptr : get_by_index((size_t)idx, slot);
     }
 
+    // True if any lane holds a live instance of this descriptor.
+    bool HasInstances(size_t idx) const {
+        if (idx >= count_) return false;
+        for (size_t s = 0; s < Slots; ++s)
+            if (instances_[s][idx]) return true;
+        return false;
+    }
+
+    // Forget all instances of a descriptor without destroying them (the
+    // memory leaks until reboot — the erase path uses this after evicting
+    // every active use, so nothing calls into the stale code again).
+    void DropInstances(size_t idx) {
+        if (idx >= count_) return;
+        for (size_t s = 0; s < Slots; ++s) instances_[s][idx] = nullptr;
+    }
+
+    // Make a descriptor un-instantiable (slot erased). The row stays so
+    // indices don't shift; name marks it for the UI until reboot.
+    void Deactivate(size_t idx, const char* tombstone) {
+        if (idx >= count_) return;
+        descriptors_[idx].factory = nullptr;
+        if (tombstone) descriptors_[idx].name = tombstone;
+    }
+
     T* get_by_index(size_t idx, size_t slot = 0) const {
         if (idx >= count_ || slot >= Slots) return nullptr;
+        if (!descriptors_[idx].factory) return nullptr; // deactivated (erased slot)
         if (!instances_[slot][idx]) {
             Serial.printf("Free RAM: %d\n", OC::CORE::FreeRam());
             Serial.printf("AppletRegistry: new - ID: %u Index: %u Slot: %u\n",

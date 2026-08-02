@@ -129,6 +129,18 @@ public:
     return Register(slot);
   }
 
+  // Loadable slots: remove a registered app (order-preserving) before its
+  // flash slot is erased. Only ever reaches slot apps, which register after
+  // every built-in, so built-in indices are unaffected. The instance memory
+  // leaks until reboot; the caller guarantees it is not the current app.
+  bool UnregisterByID(uint16_t id) {
+    const size_t i = IndexOfAppByID(id);
+    if (i >= count_) return false;
+    for (size_t k = i; k + 1 < count_; ++k) apps_[k] = apps_[k + 1];
+    apps_[--count_] = RuntimeSlot{};
+    return true;
+  }
+
   bool RegisterAll(const RuntimeSlot *table, size_t n) {
     bool ok = true;
     for (size_t i = 0; i < n; ++i) ok = Register(table[i]) && ok;

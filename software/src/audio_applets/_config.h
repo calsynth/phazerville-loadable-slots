@@ -179,3 +179,11 @@ using Unwrap = typename std::remove_reference<
 AudioAppletSubapp<NUM_SLOTS, AudioAppletRegistry> audio_app(
   mono_applets, stereo_applets
 );
+
+// Loadable slots: stop using a (possibly slot-resident) audio applet before
+// its flash slot is erased. Selections fall back to Passthru.
+FLASHMEM void PZ_EvictAudioApplet(uint64_t id) {
+  const int midx = mono_applets.Find(id);
+  const int sidx = stereo_applets.Find(id);
+  if (midx >= 0 || sidx >= 0) audio_app.EvictDescriptor(midx, sidx);
+}

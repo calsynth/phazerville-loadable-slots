@@ -19,6 +19,13 @@ PzSlotState ValidateSlot(uint16_t slot);
 // of the same ID at the same address).
 PzSlotState RegisterSlot(uint16_t slot, bool* already_registered = nullptr);
 
+// Make it safe to erase/rewrite a slot: evict every active use of its
+// applet/app, drop cached instances, and deactivate its registry entry.
+// Returns false when erasing now cannot be made safe (the slot holds the
+// CURRENT full-screen app) — the loader should refuse with BAD_STATE.
+// No-op (true) for slots that were never registered.
+bool QuiesceSlot(uint16_t slot);
+
 // Scan all banks at boot and register every valid slot.
 // Returns the number of registered slots.
 int ScanSlots();

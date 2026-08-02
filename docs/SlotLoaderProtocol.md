@@ -49,7 +49,12 @@ image_crc32:u32, name:char[16]`. Only non-empty slots are listed. States:
 
 **BEGIN_SLOT (0x03)** — payload `slot:u16, size:u32, crc32:u32` where `size`
 is the total file (128-byte slot header + image) and `crc32` covers all of
-it. Erases the slot's sectors (app processing is suspended until END_SLOT;
+it. If the slot is currently registered, its occupant is quiesced first:
+every active use is evicted (hemispheres fall back to applet 0, audio lanes
+to Passthru) and its registry entry deactivated, so nothing executes or
+displays out of the flash being erased. Replies `BAD_STATE` if the slot
+holds the CURRENT full-screen app — switch apps on the unit first. Then
+erases the slot's sectors (app processing is suspended until END_SLOT;
 outputs hold, audio pauses). Response: status.
 
 **DATA (0x04)** — payload `seq:u16, bytes[<=1024]`. Chunks are written to
@@ -61,9 +66,14 @@ validates the slot header, and registers the app live. Response:
 `status, slot_state:u8, needs_reboot:u8`. `needs_reboot=1` means the app_id
 was already registered (a rewrite); issue RESET to pick up the new image.
 
-**ERASE_SLOT (0x06)** — payload `slot:u16`. Erases the header sector so the
-slot scans as empty. A previously registered descriptor for it survives
-until reboot, so follow an erase session with RESET. Response: status.
+**ERASE_SLOT (0x06)** — payload `slot:u16`. Quiesces the slot's occupant
+(same as BEGIN_SLOT: evict active uses, deactivate the registry entry —
+descriptor names/icons live in RAM, never in slot flash, so the UI stays
+sane), then erases the header sector so the slot scans as empty. The
+deactivated registry row shows "(erased)" until reboot, and re-loading the
+same app revives it in place — so neither erase nor erase-then-reload
+requires a reboot. Replies `BAD_STATE` if the slot holds the CURRENT
+full-screen app. Response: status.
 
 **COMMIT (0x07)** — no payload. Response: `status, reboot_recommended:u8`
 summarizing the session (any erase/rewrite → 1).
