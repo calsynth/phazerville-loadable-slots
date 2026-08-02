@@ -160,52 +160,7 @@ public:
     }
   }
 
-  void View() const {
-    gfxHeader("Data Stream");
-
-    // link status, top right
-    const uint32_t age = OC::CORE::ticks - last_rx_tick;
-    if (last_rx_tick && age < NO_SIG_TICKS) {
-      gfxIcon(102, 1, MIDI_ICON);
-      gfxPrint(112, 1, "OK");
-    } else if (OC::CORE::ticks & 0x2000) {
-      gfxPrint(90, 1, "NO SIG");
-    }
-
-    // 8 mixer-style meters
-    for (int i = 0; i < NUM_SLOTS; ++i) {
-      const int x = 3 + i * 16;
-      gfxFrame(x, 14, 10, 30);
-      const int h = (norm_view[i] * 28) >> 10;
-      if (h > 0) gfxRect(x + 1, 14 + 29 - h, 8, h);
-
-      // slot letter
-      gfxPrint(x + 2, 46, OC::Strings::capital_letters[i]);
-      if (i == sel) gfxInvert(x - 1, 45, 12, 10);
-    }
-
-    // edit line for the selected slot
-    const int y = 56;
-    gfxPrint(1, y, OC::Strings::capital_letters[sel]);
-    gfxPrint(":");
-
-    gfxPrint(14, y, (mode[sel] == DS_MODE_CV) ? "CV" :
-                    (mode[sel] == DS_MODE_TRIG) ? "Tr" : "Gt");
-    if (P_MODE == cursor) gfxCursor(14, y + 8, 13);
-
-    if (mode[sel] == DS_MODE_CV) {
-      PrintVoltsAt(32, y, vmin[sel]);
-      if (P_VMIN == cursor) gfxCursor(32, y + 8, 25);
-      gfxPrint(58, y, ">");
-      PrintVoltsAt(65, y, vmax[sel]);
-      if (P_VMAX == cursor) gfxCursor(65, y + 8, 25);
-      gfxPrint(93, y, "s");
-      gfxPrint(slew[sel]);
-      if (P_SLEW == cursor) gfxCursor(93, y + 8, 25);
-    } else {
-      gfxPrint(32, y, (mode[sel] == DS_MODE_TRIG) ? "pulse out" : "gate out");
-    }
-  }
+  void View() const;
 
   /////////////////////////////////////////////////////////////////
   // Control handlers
@@ -389,3 +344,53 @@ FLASHMEM void AppDataStream::HandleEncoderEvent(const UI::Event &event) {
   if (event.control == OC::CONTROL_ENCODER_L) OnLeftEncoderMove(event.value);
   if (event.control == OC::CONTROL_ENCODER_R) OnRightEncoderMove(event.value);
 }
+
+// Cold paths defined out-of-class: FLASHMEM/section attributes are not
+// honored on in-class (implicitly inline) definitions under LTO.
+FLASHMEM __attribute__((noinline))
+void AppDataStream::View() const {
+    gfxHeader("Data Stream");
+
+    // link status, top right
+    const uint32_t age = OC::CORE::ticks - last_rx_tick;
+    if (last_rx_tick && age < NO_SIG_TICKS) {
+      gfxIcon(102, 1, MIDI_ICON);
+      gfxPrint(112, 1, "OK");
+    } else if (OC::CORE::ticks & 0x2000) {
+      gfxPrint(90, 1, "NO SIG");
+    }
+
+    // 8 mixer-style meters
+    for (int i = 0; i < NUM_SLOTS; ++i) {
+      const int x = 3 + i * 16;
+      gfxFrame(x, 14, 10, 30);
+      const int h = (norm_view[i] * 28) >> 10;
+      if (h > 0) gfxRect(x + 1, 14 + 29 - h, 8, h);
+
+      // slot letter
+      gfxPrint(x + 2, 46, OC::Strings::capital_letters[i]);
+      if (i == sel) gfxInvert(x - 1, 45, 12, 10);
+    }
+
+    // edit line for the selected slot
+    const int y = 56;
+    gfxPrint(1, y, OC::Strings::capital_letters[sel]);
+    gfxPrint(":");
+
+    gfxPrint(14, y, (mode[sel] == DS_MODE_CV) ? "CV" :
+                    (mode[sel] == DS_MODE_TRIG) ? "Tr" : "Gt");
+    if (P_MODE == cursor) gfxCursor(14, y + 8, 13);
+
+    if (mode[sel] == DS_MODE_CV) {
+      PrintVoltsAt(32, y, vmin[sel]);
+      if (P_VMIN == cursor) gfxCursor(32, y + 8, 25);
+      gfxPrint(58, y, ">");
+      PrintVoltsAt(65, y, vmax[sel]);
+      if (P_VMAX == cursor) gfxCursor(65, y + 8, 25);
+      gfxPrint(93, y, "s");
+      gfxPrint(slew[sel]);
+      if (P_SLEW == cursor) gfxCursor(93, y + 8, 25);
+    } else {
+      gfxPrint(32, y, (mode[sel] == DS_MODE_TRIG) ? "pulse out" : "gate out");
+    }
+  }

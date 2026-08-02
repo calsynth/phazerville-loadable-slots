@@ -110,45 +110,7 @@ public:
             //OnSendSysEx();
         }
     }
-    void SetBank(uint8_t id) {
-      bank_filename[5] = '0' + char(id / 100);
-      bank_filename[6] = '0' + char(id / 10 % 10);
-      bank_filename[7] = '0' + char(id % 10);
-
-      bool success = false;
-      if (SDcard_Ready) // load from SD card
-        success = PhzConfig::load_config(bank_filename, SD);
-
-      if (!success) // fallback load from LFS
-        PhzConfig::load_config(bank_filename);
-
-      LoadGlobals();
-
-      // Version flag - for future reconfigurations...
-      //  - This can be used to migrate old data after breaking changes to the schema
-      //  - Right now, its existence indicates v1.10.1+
-      uint64_t data = 0;
-      bool version_key_present = PhzConfig::getValue(VERSION_KEY, data);
-      int preset_file_revision = version_key_present? data : 0;
-
-      // Data migration to protect against a bug in v1.10
-      // This can be removed later, when we're sure no one is still using broken preset files...
-      if (!version_key_present) {
-        for (size_t i = 0; i < QUAD_PRESET_COUNT; ++i) {
-          PhzConfig::deleteKey((i << 11) | (CVMAP_KEY + 1));
-          PhzConfig::deleteKey((i << 11) | (TRIGMAP_KEY + 1));
-        }
-      }
-      if (preset_file_revision < 1) {
-        // migrations from v1.x to v2.0 go here
-        // these are handled elsewhere in Unpack() functions:
-        // - CVInputMap sources got remapped
-        // - MIDI Map functions got remapped
-      }
-
-      // update version key after all data migrations
-      PhzConfig::setValue(VERSION_KEY, PRESET_FILE_REVISION);
-    }
+    void SetBank(uint8_t id);
 
     // lower 11 bits of PhzConfig KEY
     // Audio applet data keys also use 11 bits, with the upper 3 being non-zero...
@@ -211,222 +173,10 @@ public:
     }
 
     void StoreToPreset(int id);
-    void store_to_preset(int id) {
-        preset_id = id;
-        // preset id is upper 5 bits - 32 presets per bank
-        uint16_t preset_key = id << 11;
-
-        // clock data
-        clock_data = ClockSetup_instance.OnDataRequest();
-        PhzConfig::setValue(preset_key | CLOCK_DATA_KEY, clock_data);
-
-        // vague globals
-        global_data = ClockSetup_instance.GetGlobals();
-        PhzConfig::setValue(preset_key | GLOBALS_KEY, global_data);
-
-        uint64_t data = 0;
-        // Input Mappings
-        for (size_t i = 0; i < ADC_CHANNEL_COUNT/4; ++i) {
-          data = PackPackables(HS::trigmap[i*4], HS::trigmap[i*4+1]);
-          PhzConfig::setValue(preset_key | (TRIGMAP_KEY + i*2), data);
-          data = PackPackables(HS::trigmap[i*4+2], HS::trigmap[i*4+3]);
-          PhzConfig::setValue(preset_key | (TRIGMAP_KEY + i*2 + 1), data);
-
-          data = PackPackables(HS::cvmap[i*4], HS::cvmap[i*4+1], HS::cvmap[i*4+2], HS::cvmap[i*4+3]);
-          PhzConfig::setValue(preset_key | (CVMAP_KEY + i), data);
-        }
-        PhzConfig::deleteKey(preset_key | OLD_TRIGMAP_KEY);
-        PhzConfig::deleteKey(preset_key | (OLD_TRIGMAP_KEY + 1));
-
-        data = 0;
-        for (size_t i = 0; i < 8; ++i) {
-          Pack(data, PackLocation{i*8, 8}, HS::frame.clockinskip[i]);
-        }
-        PhzConfig::setValue(preset_key | INSKIP_KEY, data);
-        data = 0;
-        for (size_t i = 0; i < 8; ++i) {
-          Pack(data, PackLocation{i*8, 8}, HS::frame.clockoutskip[i]);
-        }
-        PhzConfig::setValue(preset_key | OUTSKIP_KEY, data);
-        data = 0;
-        for (size_t i = 0; i < 8; ++i) {
-          Pack(data, PackLocation{i*8, 8}, HS::frame.output_slew[i]);
-        }
-        PhzConfig::setValue(preset_key | OUTSLEW_KEY, data);
-        data = 0;
-        for (size_t i = 0; i < 8; ++i) {
-          Pack(data, PackLocation{i*8, 8}, static_cast<uint8_t>(HS::frame.output_atten[i]));
-        }
-        PhzConfig::setValue(preset_key | OUTATTEN_KEY, data);
-
-        data = 0;
-        for (size_t h = 0; h < APPLET_SLOTS; h++)
-        {
-            int index = active_applet_index[h];
-            Pack(data, PackLocation{h*8,8}, HS::get_applet_id(index));
-
-            // applet data
-            applet_data[h] = HS::get_applet(index, HEM_SIDE(h))->OnDataRequest();
-            PhzConfig::setValue(preset_key | (APPLET_L1_DATA_KEY + h), applet_data[h]);
-        }
-
-        // applet ids, and maybe some other stuff?
-        PhzConfig::setValue(preset_key | APPLET_METADATA_KEY, data);
-
-        // applet filtering is actually just global
-        PhzConfig::setValue(FILTERMASK1_KEY, HS::hidden_applets[0]);
-        PhzConfig::setValue(FILTERMASK2_KEY, HS::hidden_applets[1]);
-
-        data = PackPackables(
-          HS::frame.MIDIState.pc_channel,
-          HS::frame.MIDIState.bend_range,
-          midi_thru_disable,
-          midi_clkrx_disable,
-          midi_clktx_disable,
-          midi_msgrx_disable,
-          midi_msgtx_disable
-        );
-        PhzConfig::setValue(MIDI_GLOBALS_KEY, data);
-
-        data = PackPackables(jump_trig_);
-        PhzConfig::setValue(PRESET_JUMP_KEY, data);
-
-        // Global quantizer settings
-        for (size_t qslot = 0; qslot < QUANT_CHANNEL_COUNT; ++qslot) {
-          /*
-            // XXX: fine-tuning stuff from Calibr8or that should also be global
-            int8_t offset;
-            int16_t scale_factor; // precision of 0.01% as an offset from 100%
-            int8_t transpose; // in semitones
-          */
-          auto &q = q_engine[qslot];
-          data = PackPackables(
-              q.scale,
-              q.octave,
-              q.root_note,
-              q.mask
-              );
-          PhzConfig::setValue(Q_ENGINE_KEY + qslot, data);
-        }
-
-        // Global MIDI Maps
-        for (size_t midx = 0; midx < MIDIMAP_MAX; ++midx) {
-          data = PackPackables(frame.MIDIState.mapping[midx]);
-          PhzConfig::setValue(MIDI_MAPS_KEY + midx, data);
-        }
-
-        // User Patterns aka Sequences
-        for (size_t i = 0; i < OC::Patterns::PATTERN_USER_COUNT; ++i) {
-          data = 0;
-          for (size_t step = 0; step < ARRAY_SIZE(OC::Pattern::notes); ++step) {
-            Pack(data, PackLocation{(step & 0x3)*16, 16}, (uint16_t)OC::user_patterns[i].notes[step]);
-            if ((step & 0x3) == 0x3) {
-              PhzConfig::setValue(SEQUENCES_KEY + ((i << 2) | (step >> 2)), data);
-              data = 0;
-            }
-          }
-        }
-
-        audio_app.SavePreset(id);
-
-        bool success = false;
-        if (SDcard_Ready)
-          success = PhzConfig::save_config(bank_filename, SD);
-        else
-          success = PhzConfig::save_config(bank_filename);
-
-        if (success)
-          PokePopup(HS::MESSAGE_POPUP, HS::PRESET_SAVED);
-    }
+    void store_to_preset(int id);
 
     void LoadFromPreset(int id);
-    void load_from_preset(int id) {
-        preset_id = id;
-
-        uint16_t preset_key = id << 11;
-        uint64_t data;
-
-        // applet ids + misc
-        if (!PhzConfig::getValue(preset_key | APPLET_METADATA_KEY, data)) return;
-        if (!data) return;
-
-        for (size_t h = 0; h < APPLET_SLOTS; h++)
-        {
-            int index = HS::get_applet_index_by_id( Unpack(data, PackLocation{h*8, 8}) );
-
-            // applet data
-            PhzConfig::getValue(preset_key | (APPLET_L1_DATA_KEY + h), applet_data[h]);
-            SetApplet(HEM_SIDE(h), index);
-            HS::get_applet(index, HEM_SIDE(h))->OnDataReceive(applet_data[h]);
-        }
-
-        // clock data
-        if (!PhzConfig::getValue(preset_key | CLOCK_DATA_KEY, clock_data)) return;
-        ClockSetup_instance.OnDataReceive(clock_data);
-        // if the first key exists, we are assuming the rest are present...
-
-        // vague globals
-        PhzConfig::getValue(preset_key | GLOBALS_KEY, global_data);
-        ClockSetup_instance.SetGlobals(global_data);
-
-        // Input Mappings
-        if (PhzConfig::getValue(preset_key | TRIGMAP_KEY, data)) {
-          for (size_t i = 0; i < ADC_CHANNEL_COUNT/2; ++i) {
-            UnpackPackables(data, HS::trigmap[i*2], HS::trigmap[i*2+1]);
-            if (!PhzConfig::getValue(preset_key | (TRIGMAP_KEY + i+1), data)) break;
-          }
-        } else if (PhzConfig::getValue(preset_key | OLD_TRIGMAP_KEY, data)) {
-          // migrate from v1.x
-          uint16_t mapdata[4];
-          UnpackPackables(data, mapdata[0], mapdata[1], mapdata[2], mapdata[3]);
-          HS::trigmap[0].Unpack(mapdata[0]);
-          HS::trigmap[1].Unpack(mapdata[1]);
-          HS::trigmap[2].Unpack(mapdata[2]);
-          HS::trigmap[3].Unpack(mapdata[3]);
-          PhzConfig::getValue(preset_key | (OLD_TRIGMAP_KEY + 1), data);
-          UnpackPackables(data, mapdata[0], mapdata[1], mapdata[2], mapdata[3]);
-          HS::trigmap[4].Unpack(mapdata[0]);
-          HS::trigmap[5].Unpack(mapdata[1]);
-          HS::trigmap[6].Unpack(mapdata[2]);
-          HS::trigmap[7].Unpack(mapdata[3]);
-        }
-
-        if (PhzConfig::getValue(preset_key | CVMAP_KEY, data)) {
-          for (size_t i = 0; i < ADC_CHANNEL_COUNT/4; ++i) {
-            UnpackPackables(data, HS::cvmap[i*4], HS::cvmap[i*4+1], HS::cvmap[i*4+2], HS::cvmap[i*4+3]);
-            if (!PhzConfig::getValue(preset_key | (CVMAP_KEY + i+1), data)) break;
-          }
-        }
-
-        data = 0;
-        PhzConfig::getValue(preset_key | INSKIP_KEY, data);
-        for (size_t i = 0; i < 8; ++i) {
-          HS::frame.clockinskip[i] = Unpack(data, PackLocation{i*8, 8});
-        }
-
-        PhzConfig::getValue(preset_key | OUTSKIP_KEY, data);
-        for (size_t i = 0; i < 8; ++i)
-        {
-          HS::frame.clockoutskip[i] = Unpack(data, PackLocation{i*8, 8});
-        }
-
-        PhzConfig::getValue(preset_key | OUTSLEW_KEY, data);
-        for (size_t i = 0; i < 8; ++i)
-        {
-          HS::frame.output_slew[i] = Unpack(data, PackLocation{i*8, 8});
-        }
-
-        const bool has_output_atten = PhzConfig::getValue(preset_key | OUTATTEN_KEY, data);
-        for (size_t i = 0; i < 8; ++i)
-        {
-          HS::frame.output_atten[i] = has_output_atten ? Unpack(data, PackLocation{i*8, 8}) : 60;
-        }
-
-        //LoadGlobals();
-
-        audio_app.LoadPreset(id);
-        PokePopup(PRESET_POPUP);
-    }
+    void load_from_preset(int id);
     void LoadGlobals() {
         // applet filtering
         PhzConfig::getValue(FILTERMASK1_KEY, HS::hidden_applets[0]);
@@ -805,93 +555,7 @@ public:
       }
     }
 
-    void View() const {
-        bool draw_applets = true;
-
-        if (preset_cursor) {
-          DrawPresetSelector();
-          draw_applets = false;
-        }
-        else if (config_page > HIDE_CONFIG) {
-          switch(config_page) {
-          default:
-          case LOADSAVE_POPUP:
-            PokePopup(MENU_POPUP);
-            // but still draw the applets
-            break;
-
-          case MIDI_MAPS_PAGE:
-            DrawMidiMaps(config_cursor - MIDIMAP1);
-            draw_applets = false;
-            break;
-
-          case INPUT_SETTINGS:
-            DrawInputMappings();
-            draw_applets = false;
-            break;
-
-          case QUANTIZER_SETTINGS:
-            DrawQuantizerConfig();
-            draw_applets = false;
-            break;
-
-          case CONFIG_SETTINGS:
-            DrawConfigMenu();
-            draw_applets = false;
-            break;
-
-          case SHOWHIDE_APPLETS:
-            DrawAppletList();
-            draw_applets = false;
-            break;
-          }
-        }
-        if (HS::q_edit)
-          PokePopup(QUANTIZER_POPUP);
-        else if (HS::midi_edit)
-          PokePopup(MIDI_POPUP);
-
-        if (draw_applets) {
-          if (view_state == AUDIO_SETUP) {
-            audio_app.View();
-
-            draw_applets = false;
-          }
-        }
-
-        if (draw_applets) {
-          if (view_state == APPLET_FULLSCREEN) {
-            DrawFullScreen();
-          } else if (view_state == OVERVIEW) {
-            DrawOverview();
-          } else {
-            // only two applets visible at a time
-            for (int h = 0; h < 2; h++)
-            {
-                HEM_SIDE slot = HEM_SIDE(h + view_slot[h]*2);
-                active_applet[slot]->BaseView();
-
-                // Applets 3 and 4 get inverted titles
-                if (slot > 1) gfxInvert(0 + h*64, 0, 63, 10);
-            }
-
-            // vertical separator
-            graphics.drawLine(63, 0, 63, 63, 2);
-          }
-        }
-
-        // Clock setup is an overlay
-        if (clock_overlay) {
-          ClockSetup_instance.View();
-        } else {
-          ClockSetup_instance.DrawIndicator(view_state == OVERVIEW);
-        }
-
-        // Overlay popup window last
-        if (OC::CORE::ticks - HS::popup_tick < HEMISPHERE_CURSOR_TICKS * 4) {
-          HS::DrawPopup(config_cursor, preset_id, CursorBlink());
-        }
-    }
+    void View() const;
 
     // always act-on-press for encoder
     void DelegateEncoderPush(const UI::Event &event) {
@@ -1334,69 +998,7 @@ private:
         MAX_CURSOR = MIDIMAP32
     };
 
-    void Randomizer(bool audio = false) {
-      static uint8_t cycle = 0;
-
-      if (audio) audio_app.ReInit();
-
-      switch (cycle) {
-        case 0:
-          // randomize all applets
-          for (int ch = 0; ch < APPLET_SLOTS; ++ch) {
-            size_t index = random(HEMISPHERE_AVAILABLE_APPLETS);
-            SetApplet(HEM_SIDE(ch), index);
-#ifdef PEWPEWPEW
-            // load random data !!!
-            // this will expose critical bugs in data validation ;)
-            HS::get_applet(index, ch)->OnDataReceive(uint64_t(random()) << 32 | (uint64_t)random());
-#endif
-          }
-          PokePopup(HS::MESSAGE_POPUP, "Reset/Random");
-          break;
-        case 3:
-          // oops all LFOs
-          SetApplet(HEM_SIDE(0), HS::get_applet_index_by_id(7)); // Ebb&LFO
-          SetApplet(HEM_SIDE(1), HS::get_applet_index_by_id(89)); // Relabi
-          SetApplet(HEM_SIDE(2), HS::get_applet_index_by_id(49)); // VectorLFO
-          SetApplet(HEM_SIDE(3), HS::get_applet_index_by_id(49)); // VectorLFO
-          PokePopup(HS::MESSAGE_POPUP, "LFOs!");
-          break;
-        case 2:
-          // oops all envelopes
-          SetApplet(HEM_SIDE(0), HS::get_applet_index_by_id(8)); // ADSR
-          SetApplet(HEM_SIDE(1), HS::get_applet_index_by_id(52)); // VectorEG
-          SetApplet(HEM_SIDE(2), HS::get_applet_index_by_id(8)); // ADSR
-          SetApplet(HEM_SIDE(3), HS::get_applet_index_by_id(52)); // VectorEG
-          PokePopup(HS::MESSAGE_POPUP, "Envelopes!");
-          break;
-        case 1:
-          // oops all quantizers
-          SetApplet(HEM_SIDE(0), HS::get_applet_index_by_id(9)); // DualQuant
-          SetApplet(HEM_SIDE(1), HS::get_applet_index_by_id(9)); // DualQuant
-          SetApplet(HEM_SIDE(2), HS::get_applet_index_by_id(46)); // Squanch
-          SetApplet(HEM_SIDE(3), HS::get_applet_index_by_id(46)); // Squanch
-          PokePopup(HS::MESSAGE_POPUP, "Quantizers!");
-          break;
-        case 4:
-          // oops all sequencers
-          SetApplet(HEM_SIDE(0), HS::get_applet_index_by_id(14)); // SeqX
-          SetApplet(HEM_SIDE(1), HS::get_applet_index_by_id(60)); // TB-3PO
-          SetApplet(HEM_SIDE(2), HS::get_applet_index_by_id(58)); // Shredder
-          SetApplet(HEM_SIDE(3), HS::get_applet_index_by_id(18)); // TwoRings
-          PokePopup(HS::MESSAGE_POPUP, "Sequencers!");
-          break;
-        case 5:
-          // oops all clocks
-          SetApplet(HEM_SIDE(0), HS::get_applet_index_by_id(6)); // ClockDiv
-          SetApplet(HEM_SIDE(1), HS::get_applet_index_by_id(50)); // Metronome
-          SetApplet(HEM_SIDE(2), HS::get_applet_index_by_id(72)); // PolyDiv
-          SetApplet(HEM_SIDE(3), HS::get_applet_index_by_id(15)); // EuclidX
-          PokePopup(HS::MESSAGE_POPUP, "Clocks!");
-          break;
-      }
-
-      ++cycle %= 6;
-    }
+    void Randomizer(bool audio = false);
 
     void ConfigEncoderAction(int h, int dir) {
         if (!isEditing && !preset_cursor) {
@@ -2117,6 +1719,7 @@ void AppQuadrants::Process(OC::IOFrame *ioframe) {
   QuadScope::Sample(ioframe);   // feed the external viewer's oscilloscopes ('O')
 #endif
 }
+FLASHMEM __attribute__((noinline))
 void AppQuadrants::GetIOConfig(OC::IOConfig &ioconfig) const
 {
   using namespace OC;
@@ -2169,6 +1772,7 @@ void AppQuadrants::DrawMenu() const {
     View();
 }
 
+FLASHMEM __attribute__((noinline))
 void AppQuadrants::DrawScreensaver() const {
     switch (HS::screensaver_mode) {
     case SCREEN_ZIPS:
@@ -2377,3 +1981,418 @@ FLASHMEM
 void AppQuadrants::LoadFromPreset(int id) {
   load_from_preset(id);
 }
+
+// Cold paths defined out-of-class: FLASHMEM/section attributes are not
+// honored on in-class (implicitly inline) definitions under LTO.
+FLASHMEM __attribute__((noinline))
+void AppQuadrants::SetBank(uint8_t id) {
+      bank_filename[5] = '0' + char(id / 100);
+      bank_filename[6] = '0' + char(id / 10 % 10);
+      bank_filename[7] = '0' + char(id % 10);
+
+      bool success = false;
+      if (SDcard_Ready) // load from SD card
+        success = PhzConfig::load_config(bank_filename, SD);
+
+      if (!success) // fallback load from LFS
+        PhzConfig::load_config(bank_filename);
+
+      LoadGlobals();
+
+      // Version flag - for future reconfigurations...
+      //  - This can be used to migrate old data after breaking changes to the schema
+      //  - Right now, its existence indicates v1.10.1+
+      uint64_t data = 0;
+      bool version_key_present = PhzConfig::getValue(VERSION_KEY, data);
+      int preset_file_revision = version_key_present? data : 0;
+
+      // Data migration to protect against a bug in v1.10
+      // This can be removed later, when we're sure no one is still using broken preset files...
+      if (!version_key_present) {
+        for (size_t i = 0; i < QUAD_PRESET_COUNT; ++i) {
+          PhzConfig::deleteKey((i << 11) | (CVMAP_KEY + 1));
+          PhzConfig::deleteKey((i << 11) | (TRIGMAP_KEY + 1));
+        }
+      }
+      if (preset_file_revision < 1) {
+        // migrations from v1.x to v2.0 go here
+        // these are handled elsewhere in Unpack() functions:
+        // - CVInputMap sources got remapped
+        // - MIDI Map functions got remapped
+      }
+
+      // update version key after all data migrations
+      PhzConfig::setValue(VERSION_KEY, PRESET_FILE_REVISION);
+    }
+
+FLASHMEM __attribute__((noinline))
+void AppQuadrants::store_to_preset(int id) {
+        preset_id = id;
+        // preset id is upper 5 bits - 32 presets per bank
+        uint16_t preset_key = id << 11;
+
+        // clock data
+        clock_data = ClockSetup_instance.OnDataRequest();
+        PhzConfig::setValue(preset_key | CLOCK_DATA_KEY, clock_data);
+
+        // vague globals
+        global_data = ClockSetup_instance.GetGlobals();
+        PhzConfig::setValue(preset_key | GLOBALS_KEY, global_data);
+
+        uint64_t data = 0;
+        // Input Mappings
+        for (size_t i = 0; i < ADC_CHANNEL_COUNT/4; ++i) {
+          data = PackPackables(HS::trigmap[i*4], HS::trigmap[i*4+1]);
+          PhzConfig::setValue(preset_key | (TRIGMAP_KEY + i*2), data);
+          data = PackPackables(HS::trigmap[i*4+2], HS::trigmap[i*4+3]);
+          PhzConfig::setValue(preset_key | (TRIGMAP_KEY + i*2 + 1), data);
+
+          data = PackPackables(HS::cvmap[i*4], HS::cvmap[i*4+1], HS::cvmap[i*4+2], HS::cvmap[i*4+3]);
+          PhzConfig::setValue(preset_key | (CVMAP_KEY + i), data);
+        }
+        PhzConfig::deleteKey(preset_key | OLD_TRIGMAP_KEY);
+        PhzConfig::deleteKey(preset_key | (OLD_TRIGMAP_KEY + 1));
+
+        data = 0;
+        for (size_t i = 0; i < 8; ++i) {
+          Pack(data, PackLocation{i*8, 8}, HS::frame.clockinskip[i]);
+        }
+        PhzConfig::setValue(preset_key | INSKIP_KEY, data);
+        data = 0;
+        for (size_t i = 0; i < 8; ++i) {
+          Pack(data, PackLocation{i*8, 8}, HS::frame.clockoutskip[i]);
+        }
+        PhzConfig::setValue(preset_key | OUTSKIP_KEY, data);
+        data = 0;
+        for (size_t i = 0; i < 8; ++i) {
+          Pack(data, PackLocation{i*8, 8}, HS::frame.output_slew[i]);
+        }
+        PhzConfig::setValue(preset_key | OUTSLEW_KEY, data);
+        data = 0;
+        for (size_t i = 0; i < 8; ++i) {
+          Pack(data, PackLocation{i*8, 8}, static_cast<uint8_t>(HS::frame.output_atten[i]));
+        }
+        PhzConfig::setValue(preset_key | OUTATTEN_KEY, data);
+
+        data = 0;
+        for (size_t h = 0; h < APPLET_SLOTS; h++)
+        {
+            int index = active_applet_index[h];
+            Pack(data, PackLocation{h*8,8}, HS::get_applet_id(index));
+
+            // applet data
+            applet_data[h] = HS::get_applet(index, HEM_SIDE(h))->OnDataRequest();
+            PhzConfig::setValue(preset_key | (APPLET_L1_DATA_KEY + h), applet_data[h]);
+        }
+
+        // applet ids, and maybe some other stuff?
+        PhzConfig::setValue(preset_key | APPLET_METADATA_KEY, data);
+
+        // applet filtering is actually just global
+        PhzConfig::setValue(FILTERMASK1_KEY, HS::hidden_applets[0]);
+        PhzConfig::setValue(FILTERMASK2_KEY, HS::hidden_applets[1]);
+
+        data = PackPackables(
+          HS::frame.MIDIState.pc_channel,
+          HS::frame.MIDIState.bend_range,
+          midi_thru_disable,
+          midi_clkrx_disable,
+          midi_clktx_disable,
+          midi_msgrx_disable,
+          midi_msgtx_disable
+        );
+        PhzConfig::setValue(MIDI_GLOBALS_KEY, data);
+
+        data = PackPackables(jump_trig_);
+        PhzConfig::setValue(PRESET_JUMP_KEY, data);
+
+        // Global quantizer settings
+        for (size_t qslot = 0; qslot < QUANT_CHANNEL_COUNT; ++qslot) {
+          /*
+            // XXX: fine-tuning stuff from Calibr8or that should also be global
+            int8_t offset;
+            int16_t scale_factor; // precision of 0.01% as an offset from 100%
+            int8_t transpose; // in semitones
+          */
+          auto &q = q_engine[qslot];
+          data = PackPackables(
+              q.scale,
+              q.octave,
+              q.root_note,
+              q.mask
+              );
+          PhzConfig::setValue(Q_ENGINE_KEY + qslot, data);
+        }
+
+        // Global MIDI Maps
+        for (size_t midx = 0; midx < MIDIMAP_MAX; ++midx) {
+          data = PackPackables(frame.MIDIState.mapping[midx]);
+          PhzConfig::setValue(MIDI_MAPS_KEY + midx, data);
+        }
+
+        // User Patterns aka Sequences
+        for (size_t i = 0; i < OC::Patterns::PATTERN_USER_COUNT; ++i) {
+          data = 0;
+          for (size_t step = 0; step < ARRAY_SIZE(OC::Pattern::notes); ++step) {
+            Pack(data, PackLocation{(step & 0x3)*16, 16}, (uint16_t)OC::user_patterns[i].notes[step]);
+            if ((step & 0x3) == 0x3) {
+              PhzConfig::setValue(SEQUENCES_KEY + ((i << 2) | (step >> 2)), data);
+              data = 0;
+            }
+          }
+        }
+
+        audio_app.SavePreset(id);
+
+        bool success = false;
+        if (SDcard_Ready)
+          success = PhzConfig::save_config(bank_filename, SD);
+        else
+          success = PhzConfig::save_config(bank_filename);
+
+        if (success)
+          PokePopup(HS::MESSAGE_POPUP, HS::PRESET_SAVED);
+    }
+
+FLASHMEM __attribute__((noinline))
+void AppQuadrants::load_from_preset(int id) {
+        preset_id = id;
+
+        uint16_t preset_key = id << 11;
+        uint64_t data;
+
+        // applet ids + misc
+        if (!PhzConfig::getValue(preset_key | APPLET_METADATA_KEY, data)) return;
+        if (!data) return;
+
+        for (size_t h = 0; h < APPLET_SLOTS; h++)
+        {
+            int index = HS::get_applet_index_by_id( Unpack(data, PackLocation{h*8, 8}) );
+
+            // applet data
+            PhzConfig::getValue(preset_key | (APPLET_L1_DATA_KEY + h), applet_data[h]);
+            SetApplet(HEM_SIDE(h), index);
+            HS::get_applet(index, HEM_SIDE(h))->OnDataReceive(applet_data[h]);
+        }
+
+        // clock data
+        if (!PhzConfig::getValue(preset_key | CLOCK_DATA_KEY, clock_data)) return;
+        ClockSetup_instance.OnDataReceive(clock_data);
+        // if the first key exists, we are assuming the rest are present...
+
+        // vague globals
+        PhzConfig::getValue(preset_key | GLOBALS_KEY, global_data);
+        ClockSetup_instance.SetGlobals(global_data);
+
+        // Input Mappings
+        if (PhzConfig::getValue(preset_key | TRIGMAP_KEY, data)) {
+          for (size_t i = 0; i < ADC_CHANNEL_COUNT/2; ++i) {
+            UnpackPackables(data, HS::trigmap[i*2], HS::trigmap[i*2+1]);
+            if (!PhzConfig::getValue(preset_key | (TRIGMAP_KEY + i+1), data)) break;
+          }
+        } else if (PhzConfig::getValue(preset_key | OLD_TRIGMAP_KEY, data)) {
+          // migrate from v1.x
+          uint16_t mapdata[4];
+          UnpackPackables(data, mapdata[0], mapdata[1], mapdata[2], mapdata[3]);
+          HS::trigmap[0].Unpack(mapdata[0]);
+          HS::trigmap[1].Unpack(mapdata[1]);
+          HS::trigmap[2].Unpack(mapdata[2]);
+          HS::trigmap[3].Unpack(mapdata[3]);
+          PhzConfig::getValue(preset_key | (OLD_TRIGMAP_KEY + 1), data);
+          UnpackPackables(data, mapdata[0], mapdata[1], mapdata[2], mapdata[3]);
+          HS::trigmap[4].Unpack(mapdata[0]);
+          HS::trigmap[5].Unpack(mapdata[1]);
+          HS::trigmap[6].Unpack(mapdata[2]);
+          HS::trigmap[7].Unpack(mapdata[3]);
+        }
+
+        if (PhzConfig::getValue(preset_key | CVMAP_KEY, data)) {
+          for (size_t i = 0; i < ADC_CHANNEL_COUNT/4; ++i) {
+            UnpackPackables(data, HS::cvmap[i*4], HS::cvmap[i*4+1], HS::cvmap[i*4+2], HS::cvmap[i*4+3]);
+            if (!PhzConfig::getValue(preset_key | (CVMAP_KEY + i+1), data)) break;
+          }
+        }
+
+        data = 0;
+        PhzConfig::getValue(preset_key | INSKIP_KEY, data);
+        for (size_t i = 0; i < 8; ++i) {
+          HS::frame.clockinskip[i] = Unpack(data, PackLocation{i*8, 8});
+        }
+
+        PhzConfig::getValue(preset_key | OUTSKIP_KEY, data);
+        for (size_t i = 0; i < 8; ++i)
+        {
+          HS::frame.clockoutskip[i] = Unpack(data, PackLocation{i*8, 8});
+        }
+
+        PhzConfig::getValue(preset_key | OUTSLEW_KEY, data);
+        for (size_t i = 0; i < 8; ++i)
+        {
+          HS::frame.output_slew[i] = Unpack(data, PackLocation{i*8, 8});
+        }
+
+        const bool has_output_atten = PhzConfig::getValue(preset_key | OUTATTEN_KEY, data);
+        for (size_t i = 0; i < 8; ++i)
+        {
+          HS::frame.output_atten[i] = has_output_atten ? Unpack(data, PackLocation{i*8, 8}) : 60;
+        }
+
+        //LoadGlobals();
+
+        audio_app.LoadPreset(id);
+        PokePopup(PRESET_POPUP);
+    }
+
+FLASHMEM __attribute__((noinline))
+void AppQuadrants::View() const {
+        bool draw_applets = true;
+
+        if (preset_cursor) {
+          DrawPresetSelector();
+          draw_applets = false;
+        }
+        else if (config_page > HIDE_CONFIG) {
+          switch(config_page) {
+          default:
+          case LOADSAVE_POPUP:
+            PokePopup(MENU_POPUP);
+            // but still draw the applets
+            break;
+
+          case MIDI_MAPS_PAGE:
+            DrawMidiMaps(config_cursor - MIDIMAP1);
+            draw_applets = false;
+            break;
+
+          case INPUT_SETTINGS:
+            DrawInputMappings();
+            draw_applets = false;
+            break;
+
+          case QUANTIZER_SETTINGS:
+            DrawQuantizerConfig();
+            draw_applets = false;
+            break;
+
+          case CONFIG_SETTINGS:
+            DrawConfigMenu();
+            draw_applets = false;
+            break;
+
+          case SHOWHIDE_APPLETS:
+            DrawAppletList();
+            draw_applets = false;
+            break;
+          }
+        }
+        if (HS::q_edit)
+          PokePopup(QUANTIZER_POPUP);
+        else if (HS::midi_edit)
+          PokePopup(MIDI_POPUP);
+
+        if (draw_applets) {
+          if (view_state == AUDIO_SETUP) {
+            audio_app.View();
+
+            draw_applets = false;
+          }
+        }
+
+        if (draw_applets) {
+          if (view_state == APPLET_FULLSCREEN) {
+            DrawFullScreen();
+          } else if (view_state == OVERVIEW) {
+            DrawOverview();
+          } else {
+            // only two applets visible at a time
+            for (int h = 0; h < 2; h++)
+            {
+                HEM_SIDE slot = HEM_SIDE(h + view_slot[h]*2);
+                active_applet[slot]->BaseView();
+
+                // Applets 3 and 4 get inverted titles
+                if (slot > 1) gfxInvert(0 + h*64, 0, 63, 10);
+            }
+
+            // vertical separator
+            graphics.drawLine(63, 0, 63, 63, 2);
+          }
+        }
+
+        // Clock setup is an overlay
+        if (clock_overlay) {
+          ClockSetup_instance.View();
+        } else {
+          ClockSetup_instance.DrawIndicator(view_state == OVERVIEW);
+        }
+
+        // Overlay popup window last
+        if (OC::CORE::ticks - HS::popup_tick < HEMISPHERE_CURSOR_TICKS * 4) {
+          HS::DrawPopup(config_cursor, preset_id, CursorBlink());
+        }
+    }
+
+FLASHMEM __attribute__((noinline))
+void AppQuadrants::Randomizer(bool audio) {
+      static uint8_t cycle = 0;
+
+      if (audio) audio_app.ReInit();
+
+      switch (cycle) {
+        case 0:
+          // randomize all applets
+          for (int ch = 0; ch < APPLET_SLOTS; ++ch) {
+            size_t index = random(HEMISPHERE_AVAILABLE_APPLETS);
+            SetApplet(HEM_SIDE(ch), index);
+#ifdef PEWPEWPEW
+            // load random data !!!
+            // this will expose critical bugs in data validation ;)
+            HS::get_applet(index, ch)->OnDataReceive(uint64_t(random()) << 32 | (uint64_t)random());
+#endif
+          }
+          PokePopup(HS::MESSAGE_POPUP, "Reset/Random");
+          break;
+        case 3:
+          // oops all LFOs
+          SetApplet(HEM_SIDE(0), HS::get_applet_index_by_id(7)); // Ebb&LFO
+          SetApplet(HEM_SIDE(1), HS::get_applet_index_by_id(89)); // Relabi
+          SetApplet(HEM_SIDE(2), HS::get_applet_index_by_id(49)); // VectorLFO
+          SetApplet(HEM_SIDE(3), HS::get_applet_index_by_id(49)); // VectorLFO
+          PokePopup(HS::MESSAGE_POPUP, "LFOs!");
+          break;
+        case 2:
+          // oops all envelopes
+          SetApplet(HEM_SIDE(0), HS::get_applet_index_by_id(8)); // ADSR
+          SetApplet(HEM_SIDE(1), HS::get_applet_index_by_id(52)); // VectorEG
+          SetApplet(HEM_SIDE(2), HS::get_applet_index_by_id(8)); // ADSR
+          SetApplet(HEM_SIDE(3), HS::get_applet_index_by_id(52)); // VectorEG
+          PokePopup(HS::MESSAGE_POPUP, "Envelopes!");
+          break;
+        case 1:
+          // oops all quantizers
+          SetApplet(HEM_SIDE(0), HS::get_applet_index_by_id(9)); // DualQuant
+          SetApplet(HEM_SIDE(1), HS::get_applet_index_by_id(9)); // DualQuant
+          SetApplet(HEM_SIDE(2), HS::get_applet_index_by_id(46)); // Squanch
+          SetApplet(HEM_SIDE(3), HS::get_applet_index_by_id(46)); // Squanch
+          PokePopup(HS::MESSAGE_POPUP, "Quantizers!");
+          break;
+        case 4:
+          // oops all sequencers
+          SetApplet(HEM_SIDE(0), HS::get_applet_index_by_id(14)); // SeqX
+          SetApplet(HEM_SIDE(1), HS::get_applet_index_by_id(60)); // TB-3PO
+          SetApplet(HEM_SIDE(2), HS::get_applet_index_by_id(58)); // Shredder
+          SetApplet(HEM_SIDE(3), HS::get_applet_index_by_id(18)); // TwoRings
+          PokePopup(HS::MESSAGE_POPUP, "Sequencers!");
+          break;
+        case 5:
+          // oops all clocks
+          SetApplet(HEM_SIDE(0), HS::get_applet_index_by_id(6)); // ClockDiv
+          SetApplet(HEM_SIDE(1), HS::get_applet_index_by_id(50)); // Metronome
+          SetApplet(HEM_SIDE(2), HS::get_applet_index_by_id(72)); // PolyDiv
+          SetApplet(HEM_SIDE(3), HS::get_applet_index_by_id(15)); // EuclidX
+          PokePopup(HS::MESSAGE_POPUP, "Clocks!");
+          break;
+      }
+
+      ++cycle %= 6;
+    }

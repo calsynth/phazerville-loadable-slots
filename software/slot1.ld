@@ -23,6 +23,8 @@ SECTIONS
 	.text.code : {
 		KEEP(*(.startup))
 		*(.flashmem*)
+		*(.text.startup*)	/* static ctors + main: run-once, keep out of ITCM */
+		*(.text.exit*)
 		. = ALIGN(4);
 		KEEP(*(.init))
 		__preinit_array_start = .;
