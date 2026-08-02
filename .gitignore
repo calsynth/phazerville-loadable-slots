@@ -22,3 +22,9 @@ software/tools/pz/.build/
 software/tools/pz/.idedata-*.json
 software/tools/pz/__pycache__/
 *.pzslot
+
+# ...but the published test kit in dist/ is deliberately committed:
+# a .pzslot only runs on the byte-exact firmware build it was linked
+# against, so the kit must ship hex + pzslots as a matched set.
+!dist/*.hex
+!dist/*.pzslot

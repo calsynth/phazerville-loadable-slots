@@ -8,15 +8,19 @@
 >
 > **What's different:** apps and applets can be transferred to a running Teensy 4.1 over USB and appear in the menus, with no firmware reflash. The core firmware keeps a set of numbered flash slots; a host tool (and later a web app) compiles an app, links it for a slot, and streams it to the unit. A failed transfer can only ever leave a slot empty — the core and its settings are unreachable through the loader.
 >
+> **Try it (no toolchain needed):** [`dist/`](dist/) has a matched test kit —
+> firmware `.hex` plus two ready-made loadable applets — and instructions for
+> loading them from a web page. Ten minutes, start to Bach organ.
+>
 > **Start here:**
 > - [`docs/LoadableSlots-HowItWorks.md`](docs/LoadableSlots-HowItWorks.md) — how the loadable binaries work (start here if you're a firmware dev)
 > - [`ARCHITECTURE.md`](ARCHITECTURE.md) — full design: slot map, binary format, linking model, roadmap
 > - [`docs/SlotLoaderProtocol.md`](docs/SlotLoaderProtocol.md) — the USB wire protocol
 > - `software/src/slots/` — the firmware side · `software/tools/pz/` — the host tools
 >
-> **Status:** firmware builds and runs on T4.1; the loader protocol is verified over USB. The first out-of-tree applet is mid-bring-up. Not ready for general use — expect sharp edges, and see the known issues at the end of the How It Works doc.
+> **Status:** runs on T4.1 hardware. Out-of-tree applets (SlotTest, Wendy) load over USB from a web page, appear in the menus live, survive reboot, and erase safely while running. Slot images are bound to the byte-exact core build they were linked against (checked at registration). Still experimental — expect sharp edges.
 >
-> Base: Phazerville Suite v2.0 (`0205001e`), plus Calsynth's external-display and data-stream additions. Upstream history is preserved; licensing follows upstream (see License below).
+> Base: Phazerville Suite v2.0.1 (upstream `main` @ `9a5b15e6`), plus Calsynth's external-display and data-stream additions. Upstream history is preserved; licensing follows upstream (see License below).
 
 ---
 
