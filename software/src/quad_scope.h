@@ -63,14 +63,6 @@ static inline DAC_CHANNEL physical(int logical) {
   return map[logical & 7];
 }
 
-static inline ADC_CHANNEL physical_adc(int logical) {
-  const ADC_CHANNEL map[8] = {
-    ADC_CHANNEL_1, ADC_CHANNEL_2, ADC_CHANNEL_3, ADC_CHANNEL_4,
-    ADC_CHANNEL_5, ADC_CHANNEL_6, ADC_CHANNEL_7, ADC_CHANNEL_8,
-  };
-  return map[logical & 7];
-}
-
 struct Chan {
   volatile int8_t source = -1;   // -1 forces a Select on the first request
   int8_t phys = 0;               // physical DAC index for the CV source
@@ -120,8 +112,14 @@ struct Chan {
     clear();
   }
 
+  // CV ins index the ioframe's pitch_values[] directly: that array is already
+  // in front-panel jack order (the ADC scan stores each hardware pin's reading
+  // through the runtime ADC_CHANNEL_1..8 remap). Mapping through ADC_CHANNEL_N
+  // again here applied the remap twice, which swapped jacks 1-4 and 5-8 on
+  // hardware with a non-identity map (CalSynth XL, flip180). Applets read
+  // In(ch) with a plain index; the scope must do the same.
   FLASHMEM void SelectCVIn(int ch, uint8_t w) {    // 0..7 = CV in 1..8
-    phys = (int8_t)physical_adc(ch);
+    phys = (int8_t)ch;
     win = w;
     source = (int8_t)(CVIN_BASE + ch);
     clear();
